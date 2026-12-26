@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="id" data-version="d52f3f8a2d16">
+<head>
+<meta charset="utf-8">
+<title>Gubrak! Menara tiket Oyen</title>
+<meta name="description" content="Gubrak!, game menara tiket 3D bersama Oyen. Bisa dipasang dan dimainkan tanpa internet.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f7fd0">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-apple.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" data-screen="title">
+  <canvas id="stage" aria-hidden="true"></canvas>
+  <button id="tapzone" type="button" aria-label="Ayunkan cakar" tabindex="-1"></button>
+  <div id="pops" aria-hidden="true"></div>
+
+  <div id="hud" class="game">
+    <div class="count"><svg class="ic" viewBox="0 0 48 32" aria-hidden="true"><path d="M3 3h42v8a5 5 0 0 0 0 10v8H3v-8a5 5 0 0 0 0-10z" fill="#ffd23f"/><path d="M24 7l2.6 5.4 5.9.8-4.3 4.1 1 5.9L24 20.4l-5.2 2.8 1-5.900-4.3-4.1 5.9-.8z" fill="#e0186c"/></svg><b id="won">0</b></div>
+    <div class="count" id="leftbox"><svg class="ic paw" viewBox="0 0 40 40" aria-hidden="true"><g fill="#ff9330"><ellipse cx="20" cy="27" rx="11" ry="9"/><circle cx="7" cy="17" r="4.500"/><circle cx="15" cy="9" r="4.800"/><circle cx="25" cy="9" r="4.800"/><circle cx="33" cy="17" r="4.500"/></g></svg><b id="left">12</b><span class="sr">kredit tersisa</span></div>
+    <button id="pause" type="button" class="round" aria-label="Jeda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
+  </div>
+  <div id="chips" class="game"></div>
+  <div id="shout" class="game" role="status" aria-live="polite"></div>
+  <p id="tip" class="game"></p>
+  <div id="pad" class="game"><button id="tap" type="button"><span>TAP</span></button></div>
+
+  <section id="title" class="sheet low">
+    <h1 class="sr">Gubrak!</h1>
+    <div id="levels" role="group" aria-label="Pilih meja"></div>
+    <p class="lead" id="levelinfo" role="status"></p>
+    <button type="button" class="big easy" id="start" disabled><b>Main</b><span>20 kredit gratis, isi ulang sepuasnya</span></button>
+    <p id="load" role="status">Menyalakan mesin…</p>
+    <div class="row">
+      <button type="button" class="btn" data-go="shop"><svg class="ic" viewBox="0 0 48 32" aria-hidden="true"><path d="M3 3h42v8a5 5 0 0 0 0 10v8H3v-8a5 5 0 0 0 0-10z" fill="#ffd23f"/></svg><span>Toko</span> <b class="bank">0</b></button>
+      <button type="button" class="btn" data-go="arcade">Ruanganku</button>
+    </div>
+    <div class="row small"><button type="button" class="btn thin" data-go="help">Cara main</button><button type="button" class="btn thin" data-set="sfx" aria-pressed="true">Suara nyala</button><button type="button" class="btn thin" data-set="music" aria-pressed="true">Musik nyala</button></div>
+  </section>
+
+  <section id="help" class="sheet full" hidden>
+    <header><h2>Cara main</h2><button type="button" class="btn thin" data-back>Tutup</button></header>
+    <div class="body">
+      <ol class="how">
+        <li><b>Pilih incaran</b> di meja yang berputar. Gulungan berisi 150, 300 atau 500 tiket, dan satu berisi jackpot.</li>
+        <li><b>Tekan TAP</b> sebelum incaranmu sampai di depan. Lengan menyapu sekali dari kiri sampai ke lubang, lalu balik lagi. Cakarnya terus menempel di meja, jadi gulungan ikut terdorong saat pergi dan terseret saat balik.</li>
+        <li><b>Dorong sampai jatuh</b> ke lubang di depanmu. Dinding menahan semuanya, jadi lubang itu satu-satunya jalan keluar. Isinya jadi tiketmu, lalu gulungannya kembali ke meja.</li>
+      </ol>
+      <p>Mejanya lega, jadi satu gulungan harus kena pas di jalur lengan. Yang jatuh saat lengan balik tetap dihitung. Gulungan 300, 500 dan jackpot ditaruh dekat tengah, jadi jalannya ke lubang lebih jauh.</p>
+      <p><b>Menang beruntun:</b> kalau ayunan berikutnya juga menang, tiketnya ×1,5. Menang ketiga dan seterusnya ×2. Sekali kosong, mulai lagi dari awal.</p>
+      <p><b>Empat meja:</b> kumpulkan cukup tiket dalam sekali main untuk membuka meja berikutnya. Di meja 2 sampai 4, arah atau kecepatan putaran berganti. Selalu ada peringatan dulu, dan lengan baru bisa diayun lagi setelah putarannya ajek.</p>
+      <p>Setelah kamu menang, ayunan berikutnya lebih pelan, jadi tekan lebih awal.</p>
+      <dl id="legend"></dl>
+      <p>Kalau incaran besar lolos, layar menulis kamu kecepetan atau telat berapa detik.</p>
+      <p>Hasilnya murni dari waktu tap dan gaya jatuh benda. Mesin ini tidak mengatur kapan kamu menang.</p>
+      <p><b>Buat apa tiketnya?</b> Di Toko ada hadiah, edisi emas, rak mingguan yang berganti tiap Senin, dan upgrade yang membuat tiap kemenangan dibayar lebih. Kalau semua hadiah biasa sudah lengkap, kamu boleh menukarnya dengan bintang yang menaikkan tiketmu selamanya. Di Ruanganku kamu bisa menata mesin, lampu dan hiasan sendiri. Semua ini tidak mengubah lengan, lubang atau mejanya.</p>
+      <p>Di komputer, tekan spasi atau klik di mana saja. Semuanya tersimpan di perangkat ini.</p>
+      <button type="button" class="btn thin" id="moveask">Pindahkan simpanan</button>
+      <button type="button" class="btn thin" id="wipeask">Hapus semua data</button>
+    </div>
+  </section>
+
+  <section id="wipe" class="sheet mid" hidden>
+    <h2>Hapus semua data?</h2>
+    <p>Yang akan hilang dari perangkat ini:</p>
+    <ul id="wipelist"></ul>
+    <p>Ini tidak bisa dibatalkan. Kamu mulai lagi dari nol.</p>
+    <button type="button" class="btn go" id="wipeno">Batal</button>
+    <button type="button" class="btn" id="wipeyes" disabled>Ya, hapus semua</button>
+  </section>
+
+  <section id="move" class="sheet full" hidden>
+    <header><h2>Simpananmu</h2><button type="button" class="btn thin" id="moveback">Tutup</button></header>
+    <div class="body">
+      <p><b>Dari sini ke tempat lain.</b> Salin kode ini, lalu tempel di Gubrak! yang satunya. Simpanan di sini tetap ada, dan setelah itu keduanya berjalan sendiri-sendiri.</p>
+      <textarea id="codeout" readonly rows="4" aria-label="Kode simpananmu" spellcheck="false"></textarea>
+      <button type="button" class="btn go" id="codecopy">Salin kode</button>
+      <p class="part"><b>Dari tempat lain ke sini.</b> Tempel kodenya di kotak ini.</p>
+      <textarea id="codein" rows="4" aria-label="Tempel kode simpanan" placeholder="GUBRAK1…" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      <button type="button" class="btn" id="codeuse">Lanjut</button>
+      <p id="movenote" role="status"></p>
+    </div>
+  </section>
+
+  <section id="moveyes" class="sheet mid" hidden>
+    <h2>Pakai simpanan ini?</h2>
+    <div class="deal keep"><b>Yang kamu bawa ke sini</b><ul id="movenew"></ul></div>
+    <div class="deal"><b>Yang diganti di sini</b><ul id="moveold"></ul></div>
+    <p>Ini tidak bisa dibatalkan.</p>
+    <button type="button" class="btn go" id="moveno">Batal</button>
+    <button type="button" class="btn" id="movego" disabled>Ya, pakai</button>
+  </section>
+
+  <section id="shop" class="sheet full" hidden>
+    <header><h2>Toko</h2><span class="count"><svg class="ic" viewBox="0 0 48 32" aria-hidden="true"><path d="M3 3h42v8a5 5 0 0 0 0 10v8H3v-8a5 5 0 0 0 0-10z" fill="#ffd23f"/></svg><b class="bank">0</b></span><button type="button" class="btn thin" data-back>Tutup</button></header>
+    <nav id="parts" aria-label="Bagian toko"></nav>
+    <nav id="tabs" aria-label="Jenis hadiah"></nav>
+    <button type="button" id="goldbtn" aria-pressed="false">Edisi emas</button>
+    <p id="shopnote" role="status"></p>
+    <div id="goods" class="body"></div>
+  </section>
+
+  <section id="starask" class="sheet mid" hidden>
+    <h2>Tukar dengan bintang?</h2>
+    <p id="starget"></p>
+    <div class="deal"><b>Yang kamu tukar</b><ul id="stargive"></ul></div>
+    <div class="deal keep"><b>Yang tetap jadi milikmu</b><p>Rekor, meja yang terbuka, jackpot tiap meja, edisi emas, barang mingguan, dan ruanganmu.</p></div>
+    <p>Ini tidak bisa dibatalkan.</p>
+    <button type="button" class="btn go" id="starno">Nanti saja</button>
+    <button type="button" class="btn" id="staryes" disabled>Ya, tukar</button>
+  </section>
+
+  <section id="arcade" class="sheet full" hidden>
+    <header><h2>Ruanganku</h2><span class="count"><svg class="ic" viewBox="0 0 48 32" aria-hidden="true"><path d="M3 3h42v8a5 5 0 0 0 0 10v8H3v-8a5 5 0 0 0 0-10z" fill="#ffd23f"/></svg><b class="bank">0</b></span><button type="button" class="btn thin" data-back>Tutup</button></header>
+    <div id="floor"></div>
+    <div id="tray">
+      <div id="roomslot"><p id="roomnote" role="status"></p><div id="roomacts" class="row" hidden><button type="button" class="btn thin" id="rmove">Geser</button><button type="button" class="btn thin" id="rturn">Putar</button><button type="button" class="btn thin" id="rstore">Simpan</button></div></div>
+      <nav id="roomtabs" aria-label="Jenis barang"></nav>
+      <div id="roomgoods"></div>
+    </div>
+  </section>
+
+  <section id="paused" class="sheet mid" hidden>
+    <h2>Istirahat dulu</h2>
+    <button type="button" class="btn go" id="resume">Lanjut main</button>
+    <div class="row small"><button type="button" class="btn thin" data-set="sfx" aria-pressed="true">Suara nyala</button><button type="button" class="btn thin" data-set="music" aria-pressed="true">Musik nyala</button></div>
+    <button type="button" class="btn" id="quit">Selesai, simpan tiket</button>
+  </section>
+
+  <section id="end" class="sheet mid" hidden>
+    <h2 id="endhead">Kredit habis</h2>
+    <p class="total"><b id="endwon">0</b> <span>tiket</span></p>
+    <p id="endbest"></p>
+    <dl id="stats"></dl>
+    <p id="goal"></p>
+    <p id="nextlevel"></p>
+    <button type="button" class="btn go" id="up" hidden>Meja berikutnya</button>
+    <button type="button" class="btn go" id="again">Isi ulang gratis</button>
+    <div class="row"><button type="button" class="btn" data-go="shop">Toko</button><button type="button" class="btn" id="home">Selesai</button></div>
+  </section>
+
+  <p id="broken" class="sheet mid" hidden>Game 3D ini tidak bisa jalan di browser ini. Coba buka di Chrome atau Safari versi terbaru.</p>
+</div>
+<script src="vendor.js"></script>
+<script src="gubrak.js"></script>
+</body>
+</html>

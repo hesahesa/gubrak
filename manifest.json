@@ -1,0 +1,33 @@
+{
+ "name": "Gubrak! Menara tiket Oyen",
+ "short_name": "Gubrak!",
+ "description": "Ayunkan cakar Oyen, jatuhkan gulungan tiket, dan kumpulkan hadiahnya. Bisa dimainkan tanpa internet.",
+ "lang": "id",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#0f7fd0",
+ "theme_color": "#0f7fd0",
+ "categories": [
+  "games"
+ ],
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-mask.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
