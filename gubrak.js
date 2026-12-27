@@ -69,12 +69,14 @@
      one place to set it; empty = no duels. secs = how long one lasts, lead = countdown, gone = how long a phone may be cut off before it
      has lost (both in ms; duel/rules.json knows the 15 seconds too), stuck = seconds the arm is stuck after a cactus, as there are no credits to lose. */
   G.DUEL = { url: 'https://gubrak-game-7k3x-default-rtdb.asia-southeast1.firebasedatabase.app', secs: 120, lead: 5000, gone: 15000, stuck: 3,
-    /* Attacks: `wins` wins in a row load one, of a random kind; at most `store` wait. An attack lands `warn` ms after it shows up on the other phone,
+    /* Attacks, always of a random kind: `wins` wins in a row load one, so do `drop` or more rolls in one swing, and so does the lightning drum. There is
+       one of those on the table; it comes back `bolt` seconds after it was won. All of it may count in the same swing, but at most `store` wait. An attack lands `warn` ms after it shows up on the other phone,
        unless a stored one is spent to block it. The jackpot of a duel grows by `raise` for every `every` swings of either player. */
     wins: 2, store: 2, warn: 1000, every: 3, raise: 100,
-    slaps: 3, swings: 3, rush: 1.55, away: 5, blind: 5 };   // slaps in a row; how many swings the cactus and the fast table last; how much faster; seconds without the crown, and with black rolls
+    drop: 2, bolt: 30,
+    slaps: 3, golds: 5, jam: 5, swings: 3, rush: 2, away: 7, blind: 7 };   // slaps in a row; swings a golden cactus stays, and seconds it jams the arm; swings the fast table lasts, and how much faster; seconds without the crown, and with everything black
   G.ATTACKS = {                        // the letter is what goes over the line
-    t: { name: 'Tepukan Oyen', short: 'Tepuk ×3' }, k: { name: 'Kiriman kaktus', short: 'Kaktus' }, n: { name: 'Meja ngebut', short: 'Ngebut' }, m: { name: 'Curi mahkota', short: 'Mahkota' }, g: { name: 'Gulungan buta', short: 'Buta' }
+    t: { name: 'Tepukan Oyen', tint: '#ff7a1a' }, k: { name: 'Kaktus emas', tint: '#1f7d5b' }, n: { name: 'Meja super ngebut', tint: '#1473e6' }, m: { name: 'Curi mahkota', tint: '#8a2be2' }, g: { name: 'Gulungan buta', tint: '#d6246e' }
   };
 
   // Power-up drums. turns = how many presses it lasts
@@ -522,14 +524,14 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       this.level = opts.level || 1; this.perks = opts.perks || { boost: 1, jack: G.JACKPOT, grow: 1, streak: G.STREAK }; this.jack = Math.max(this.perks.jack, +opts.jack || 0);   // perks: what the player's upgrades and stars add to a win
       sim.on = (e, d) => this.hear(e, d);
       this.owed = []; this.fuses = []; this.bag = []; this.reset();
-      if (opts.fresh !== false) { this.clearing = true; sim.clear(); this.clearing = false; this.lay(); }
+      if (opts.fresh !== false) { this.clearing = true; sim.clear(); this.clearing = false; this.lay(); if (this.duel) this.addBolt(); }
       sim.omega = sim.omegaTarget = this.rules.speeds[0]; this.wearCrown();
     }
     reset() { // a new set of credits; the table stays as it lies
       this.left = this.duel ? Infinity : G.CREDITS; this.stuck = 0; this.used = 0; this.won = 0; this.rolls = 0; this.best = 0; this.big = 0; this.cactus = 0;
       this.power = { raksasa: 0, pelan: 0, dobel: 0 }; this.slowNext = false; this.open = null; this.over = false;
       this.streak = 0; this.changing = ''; this.phase = 0; this.next = 0; this.warn = 0; this.turning = true; this.sim.ramp = 4; // back to the table's first speed
-      this.prank = null; this.loose = false; this.store = []; this.slaps = 0; this.guests = []; this.rush = null; this.fast = false; this.away = this.looted = this.blind = 0; this.wore = null; this.foeSwings = this.from = 0; this.plan('slap'); this.plan('crown');
+      this.prank = null; this.loose = false; this.store = []; this.slaps = 0; this.guests = []; this.rush = null; this.fast = false; this.away = this.looted = this.blind = 0; this.wore = null; this.foeSwings = this.from = 0; this.boltT = 0; this.plan('slap'); this.plan('crown');
     }
     resume(from) { // go on where an updated page left off
       this.left = from.left; this.used = from.used; this.won = from.won; this.streak = from.streak || 0;
@@ -539,7 +541,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     get mult() { const q = this.perks.streak; return q[Math.min(this.streak, q.length - 1)]; }            // what the next win pays
     get ready4tap() { return !this.over && !this.demo && !this.hold && !this.stuck && this.left > 0 && !this.warn && !this.turning && !this.prank && this.sim.arm.state === 'rest' && !((this.loose || this.open && this.open.t < 5) && this.tipping); }
     get pace() { return this.rules.speeds[this.phase] * (this.fast ? G.DUEL.rush : 1); }
-    get quick() { return G.clamp(G.TABLE.speed / Math.abs(this.pace) * -1, 0.55, 1); }      // a faster table comes with an equally faster arm
+    get quick() { return G.clamp(G.TABLE.speed / Math.abs(this.pace) * -1, 0.5, 1); }      // a faster table comes with an equally faster arm
     get tipping() { return this.sim.pieces.some(p => !p.frozen && !p.flat && !p.won); }                    // a roll going over the edge right now
     get toChange() { // presses until the table changes, 0 = after this one or right now, -1 = never
       const e = this.rules.every, n = this.used % e; if (!e || this.left <= 0) return -1; return !n && this.used && (this.warn || this.changing || this.open && !this.open.settled) ? 0 : e - n;
@@ -551,11 +553,11 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       if (!this.bag.length) { this.bag = Object.keys(G.POWERS).filter(k => !this.duel || k !== 'ayunan'); for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; } }
       return this.bag.pop();
     }
-    put(kind, back) { const tries = 400; // on a free spot; back = only on the far side of the table
+    put(kind, back, extra) { const tries = 400; // on a free spot; back = only on the far side of the table
       const K = G.PIECES[kind], lo = K.near || T.hubR + K.rad + 0.05, hi = K.far || T.tableR - K.rad - 0.06, s = this.sim;
       for (let n = 0; n < tries; n++) {
         const r = Math.sqrt(lo * lo + this.rand() * (hi * hi - lo * lo)), w = back ? Math.PI + (this.rand() - 0.5) * 2.4 : this.rand() * TAU, a = w - s.angle;
-        if (s.room(r, a, K.rad, n < tries * 0.6 ? G.GAP : n < tries * 0.9 ? 0.05 : 0.006)) return s.add(kind, r, a, kind === 'hadiah' ? { power: this.nextPower() } : { look: Math.floor(this.rand() * 3) });
+        if (s.room(r, a, K.rad, n < tries * 0.6 ? G.GAP : n < tries * 0.9 ? 0.05 : 0.006)) return s.add(kind, r, a, extra ? extra : kind === 'hadiah' ? { power: this.nextPower() } : { look: Math.floor(this.rand() * 3) });
       }
       return null;
     }
@@ -603,13 +605,13 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
 
     /* ---------- a duel: what the other player's attacks do here ---------- */
     get idle() { return this.sim.arm.state === 'rest' && !(this.open && !this.open.settled) && !this.prank && !this.warn && !this.turning; }   // nothing on its way: only now may the table itself change
-    charge() { // two wins in a row: one more attack, if there is room for it
-      if (!this.duel || this.streak % G.DUEL.wins) return; if (this.store.length >= G.DUEL.store) { this.on('full'); return; }
-      const all = Object.keys(G.ATTACKS), k = all[Math.floor(this.rand() * all.length)]; this.store.push(k); this.on('charge', k);
+    charge(why) { // one more attack, if there is room for it. why: 'run' wins in a row, 'drop' several rolls in one swing, 'bolt' the lightning drum
+      if (!this.duel) return; if (this.store.length >= G.DUEL.store) { this.on('full', why); return; }
+      const all = Object.keys(G.ATTACKS), k = all[Math.floor(this.rand() * all.length)]; this.store.push(k); this.on('charge', { k, why });
     }
     struck(k) { // each starts over when it is already running, but two cacti may stand at once
       const D = G.DUEL; if (this.over || this.left <= 0) return;
-      if (k === 't') this.slaps = D.slaps; else if (k === 'k') { if (this.guests.length > 1) { const g = this.guests.shift(); g.to = this.used + D.swings; this.guests.push(g); } else this.guests.push({ p: null, to: 0 }); } else if (k === 'n') this.rush = { to: this.fast ? this.used + D.swings : 0 };
+      if (k === 't') this.slaps = D.slaps; else if (k === 'k') { if (this.guests.length > 1) { const g = this.guests.shift(); g.to = this.used + D.golds; this.guests.push(g); } else this.guests.push({ p: null, to: 0 }); } else if (k === 'n') this.rush = { to: this.fast ? this.used + D.swings : 0 };
       else if (k === 'm') { const c = this.crowned; if (c && !c.won) { c.crown = false; this.wore = c; } this.away = D.away; } else if (k === 'g') this.blind = D.blind;
     }
     slapAgain() { const n = G.DUEL.slaps - this.slaps--; this.prank = { kind: 'slap', t: 0, hit: false, wind: 0.42, x: [0.55, -0.55, 0][n % 3], foe: true }; }
@@ -623,16 +625,19 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       if (this.blind > 0) this.blind = Math.max(0, this.blind - dt);
       if (this.away > 0 && (this.away -= dt) <= 0) { this.away = 0; const w = this.wore; this.wore = null; if (!this.crowned && w && s.pieces.includes(w) && !w.won && !w.loot) { w.crown = true; this.on('crown', { to: w }); } else this.wearCrown(); this.on('back'); }
       if (this.looted > 0) this.looted = Math.max(0, this.looted - dt); else { const p = s.pieces.find(q => q.loot); if (p && !p.won && (p.frozen || p.flat)) { p.loot = 0; this.on('unloot'); } }   // one that is already going over the edge still counts
+      if (this.boltT > 0) this.boltT -= dt;
       if (!this.idle) return;
       for (const g of this.guests) {
-        if (!g.p && this.left > 0) { g.p = this.put('kaktus', true); if (g.p) { g.p.guest = true; g.to = this.used + D.swings; this.on('guest', g.p); } else g.wait = true; }
+        if (g.wait > 0) g.wait -= dt; else if (!g.p && this.left > 0) { g.p = this.put('kaktus', true, { guest: true, gold: true }); if (g.p) { g.to = this.used + D.golds; this.on('guest', g.p); } else g.wait = 0.5; }
         else if (g.p && (g.p.won || !s.pieces.includes(g.p))) g.done = true; else if (g.p && this.used >= g.to && g.p.frozen) { g.done = true; this.on('unguest', g.p); s.remove(g.p); }
       }
       this.guests = this.guests.filter(g => !g.done);
+      if (this.boltT <= 0 && this.left > 0 && !s.pieces.some(p => p.bolt) && !this.addBolt(true)) this.boltT = 0.5;
       if (this.rush && !this.fast) { this.fast = true; this.rush.to = this.used + D.swings; this.shift(); }
       else if (this.fast && (!this.rush || this.used >= this.rush.to)) { this.fast = false; this.rush = null; this.shift(); }
       else if (this.slaps && !this.tipping) this.slapAgain();
     }
+    addBolt(back) { const p = this.put('hadiah', back, { power: 'petir', bolt: true }); if (p) this.on('newbolt', p); return p; }
     shift() { this.turning = true; this.sim.ramp = 4; this.ready(); }
 
     /* ---------- playing ---------- */
@@ -648,22 +653,22 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       const o = this.open;
       if (e === 'hit' && o) o.touched = true;
       if (e === 'won') this.score(d);
-      if (e === 'remove' && !this.clearing && !d.guest) this.owed.push({ kind: d.kind, t: 0.25 });   // every roll goes back on the table
+      if (e === 'remove' && !this.clearing && d.bolt) this.boltT = G.DUEL.bolt; else if (e === 'remove' && !this.clearing && !d.guest) this.owed.push({ kind: d.kind, t: 0.25 });   // every roll goes back on the table
       this.on('sim:' + e, d);
     }
     score(p) {
       if (this.demo) return; const o = this.open;
       if (p.kind === 'hadiah') { if (o) { if (o.settled && !o.rolls) this.streak = o.had; o.extra = true; } this.takePower(p); return; }
-      if (p.kind === 'kaktus' && !o) return;   // the cat's doing: costs nothing
-      if (p.kind === 'kaktus') { this.cactus++; if (this.duel) this.stuck = G.DUEL.stuck; else if (this.left > 0) this.left--; this.on('ouch', p); return; }
+      if (p.kind === 'kaktus' && !o && !p.gold) return;   // the cat's doing: costs nothing
+      if (p.kind === 'kaktus') { this.cactus++; if (this.duel) this.stuck = Math.max(this.stuck, p.gold ? G.DUEL.jam : G.DUEL.stuck); else if (this.left > 0) this.left--; this.on('ouch', p); return; }
       // a roll that the cat's slap knocks in (no press open) pays its number, doubled if that drum is on; it neither helps nor ends a streak, and the arm keeps its speed
       const amount = Math.round((p.loot || (p.crown ? this.jack : p.value)) * (o ? o.mult : 1) * ((o ? o.dobel : this.power.dobel > 0) ? 2 : 1) * this.perks.boost); this.won += amount; this.rolls++; if (o) this.slowNext = true;
-      if (o) { o.won += amount; if (!o.rolls++) { this.streak = o.had + 1; this.charge(); } this.best = Math.max(this.best, o.won); }
+      if (o) { o.won += amount; if (!o.rolls++) { this.streak = o.had + 1; if (this.streak % G.DUEL.wins === 0) this.charge('run'); } else if (o.rolls === G.DUEL.drop) this.charge('drop'); this.best = Math.max(this.best, o.won); }
       const top = p.crown || p.loot; if (p.value >= 500 || top) this.big++;
       this.on('gain', { piece: p, amount, free: !o }); if (top) { this.on('jackpot', { piece: p, amount, loot: !!p.loot }); if (this.duel) { this.from = this.steps || 0; this.pot(); } else { this.jack = this.perks.jack; this.on('jack', this.jack); } }
     }
     takePower(p) {
-      const k = p.power, P = G.POWERS[k];
+      const k = p.power, P = G.POWERS[k]; if (p.bolt) { this.on('bolt', p); this.charge('bolt'); return; }
       if (k === 'petasan') { this.fuses.push({ t: 0.3 }); this.on('fuse', p); }
       else if (k === 'ayunan') this.left += 2; else this.power[k] = P.turns + (this.open && !this.open.settled ? 1 : 0);  // this press's own end takes one off
       this.on('power', { kind: k, piece: p });
@@ -856,9 +861,19 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     if (kind === 'ayunan') { paw(38, 56, 28); g.lineWidth = 10; g.beginPath(); g.moveTo(78, 16); g.lineTo(78, 44); g.moveTo(64, 30); g.lineTo(92, 30); g.stroke(); }
     if (kind === 'petasan') { g.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = i % 2 ? 20 : 44; g.lineTo(50 + Math.cos(a) * r, 50 + Math.sin(a) * r); } g.fill(); }
     if (kind === 'cakar') paw(50, 50, 42);
+    const bolt = () => { g.beginPath(); for (const [x, y] of [[58, 6], [22, 56], [46, 56], [38, 94], [78, 40], [53, 40]]) g.lineTo(x, y); g.closePath(); g.fill(); };
+    if (kind === 'petir') { g.fillStyle = '#ffe14a'; bolt(); }
+    // the buttons of a duel: what each attack is, the shield, and the empty store
+    if (kind === 'kosong') bolt();
+    if (kind === 't') { g.save(); g.translate(50, 62); g.rotate(-0.12); g.translate(-50, -56); paw(50, 50, 33); g.restore(); g.lineWidth = 6; g.beginPath(); for (const [a, b, c, d] of [[14, 40, 6, 30], [30, 20, 25, 8], [50, 14, 50, 3], [70, 20, 75, 8], [86, 40, 94, 30]]) { g.moveTo(a, b); g.lineTo(c, d); } g.stroke(); }
+    if (kind === 'k') { const c = (col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(50, 72); g.lineTo(50, 22); g.stroke(); g.lineWidth = w * 0.62; g.beginPath(); g.moveTo(50, 56); g.lineTo(25, 52); g.lineTo(25, 34); g.moveTo(50, 46); g.lineTo(75, 42); g.lineTo(75, 26); g.stroke(); }; c('#6b3d00', 33); c('#ffd23f', 23); g.fillStyle = '#ff7a3d'; g.strokeStyle = '#6b3d00'; g.lineWidth = 5; g.beginPath(); g.moveTo(28, 70); g.lineTo(72, 70); g.lineTo(65, 95); g.lineTo(35, 95); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#6b3d00'; circle(g, 45, 36, 3); circle(g, 56, 36, 3); }
+    if (kind === 'n') { g.lineWidth = 12; for (const a of [0, Math.PI]) { g.save(); g.translate(50, 50); g.rotate(a); g.beginPath(); g.arc(0, 0, 34, -2.7, -0.55); g.stroke(); g.beginPath(); g.moveTo(41, -32); g.lineTo(36, 1); g.lineTo(10, -20); g.closePath(); g.fill(); g.restore(); } g.beginPath(); g.moveTo(56, 34); g.lineTo(42, 53); g.lineTo(52, 53); g.lineTo(45, 68); g.lineTo(61, 47); g.lineTo(51, 47); g.closePath(); g.fill(); }
+    if (kind === 'm') { g.fillStyle = '#ffd23f'; g.strokeStyle = '#5a2c00'; g.lineWidth = 6; g.beginPath(); for (const [x, y] of [[18, 80], [10, 30], [33, 50], [50, 18], [67, 50], [90, 30], [82, 80]]) g.lineTo(x, y); g.closePath(); g.stroke(); g.fill(); g.fillStyle = '#e0186c'; circle(g, 50, 66, 6); g.fillStyle = '#19a8d8'; circle(g, 31, 67, 4.5); circle(g, 69, 67, 4.5); }
+    if (kind === 'g') { g.lineWidth = 8; g.beginPath(); g.moveTo(8, 50); g.quadraticCurveTo(50, 8, 92, 50); g.quadraticCurveTo(50, 92, 8, 50); g.closePath(); g.stroke(); circle(g, 50, 50, 14); g.strokeStyle = '#d6246e'; g.lineWidth = 20; g.beginPath(); g.moveTo(18, 86); g.lineTo(82, 14); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 9; g.beginPath(); g.moveTo(18, 86); g.lineTo(82, 14); g.stroke(); }
+    if (kind === 'perisai') { const path = k => { g.beginPath(); g.moveTo(50, 50 - 42 * k); g.quadraticCurveTo(50 + 20 * k, 50 - 28 * k, 50 + 38 * k, 50 - 28 * k); g.quadraticCurveTo(50 + 40 * k, 50 + 24 * k, 50, 50 + 45 * k); g.quadraticCurveTo(50 - 40 * k, 50 + 24 * k, 50 - 38 * k, 50 - 28 * k); g.quadraticCurveTo(50 - 20 * k, 50 - 28 * k, 50, 50 - 42 * k); g.closePath(); }; path(1); g.fill(); g.globalCompositeOperation = 'destination-out'; path(0.76); g.fill(); g.globalCompositeOperation = 'source-over'; path(0.6); g.fill(); }
     g.restore();
   };
-  M.POWER_TINT = { raksasa: '#ff7a1a', pelan: '#1f9d6b', dobel: '#d81f7a', ayunan: '#2458ff', petasan: '#e0261b' };
+  M.POWER_TINT = { raksasa: '#ff7a1a', pelan: '#1f9d6b', dobel: '#d81f7a', ayunan: '#2458ff', petasan: '#e0261b', petir: '#15183f' };
   const giftMats = {};
   M.gift = function (kind) {
     const g = new X.Group(), K = G.PIECES.hadiah, tint = M.POWER_TINT[kind];
@@ -871,8 +886,8 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     const y = phong(0xffe14a, { shininess: 90 }); for (const h of [-K.hy + 0.02, K.hy - 0.015]) { const r = new X.Mesh(new X.TorusGeometry(K.rad, 0.022, 6, 24), y); r.rotation.x = Math.PI / 2; r.position.y = h; r.castShadow = true; g.add(r); }
     return M.bake(g);
   };
-  M.cactus = function () {
-    const g = new X.Group(), q = new X.Group(), skin = lam(0x2fae5b), pot = lam(0xe8683a), sp = glow(0xfff7d6);
+  M.cactus = function (gold) {
+    const g = new X.Group(), q = new X.Group(), skin = gold ? phong(0xffc21a, { shininess: 90, specular: 0xffe9a0, emissive: 0x5a3600 }) : lam(0x2fae5b), pot = lam(gold ? 0x8a2be2 : 0xe8683a), sp = glow(0xfff7d6);
     part(q, cyl(), pot, 0.17, 0.2, 0.17, 0, -0.23, 0); part(q, cyl(), pot, 0.2, 0.06, 0.2, 0, -0.13, 0);
     part(q, ball(), skin, 0.14, 0.27, 0.14, 0, 0.08, 0);
     part(q, ball(), skin, 0.06, 0.12, 0.06, 0.17, 0.12, 0, 0, 0, -0.3); part(q, ball(), skin, 0.06, 0.1, 0.06, -0.16, 0.06, 0, 0, 0, 0.35);
@@ -1427,15 +1442,17 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
         }
         if (p.won && p.gone > 1.4) size = Math.max(0.0001, 1 - (p.gone - 1.4) / 0.5);
         this.s3.set(size, size, size); this.m4.compose(this.p3, this.q4, this.s3);
-        if (p.value) {
+        if (p.value || this.blind) { // in a blind table everything is the same black roll
+          if (this.blind) this.p3.y += G.PIECES[150].hy - p.hy, this.m4.compose(this.p3, this.q4, this.s3);
           const key = this.blind ? '150a' : M.lookOf(p), R = this.rolls[key], n = count[key]; if (n[0] < R.m.instanceMatrix.count) R.m.setMatrixAt(n[0]++, this.m4);
           if (!p.won && this.p3.y > 0 && this.p3.y < 0.6 && n[1] < R.mm.instanceMatrix.count) { const y = this.p3.y; this.p3.y = -y; this.qm = this.qm || new X.Quaternion(); this.qm.set(-this.q4.x, this.q4.y, -this.q4.z, this.q4.w); this.m4.compose(this.p3, this.qm, this.s3); R.mm.setMatrixAt(n[1]++, this.m4); this.p3.y = y; }
           if (this.hop && p.id === this.hop.from) was.copy(this.p3).y += p.hy + (p.value >= 500 ? 0.23 : 0.13);
           if (p.loot && !this.blind) { const o = this.loot, y = p.hy + (p.value >= 500 ? 0.23 : 0.13); o.visible = true; o.position.copy(this.p3); o.quaternion.copy(this.q4); o.scale.copy(this.s3); o.children[0].position.y = y; if (this.lootV !== p.loot) { this.lootV = p.loot; this.lootPrice.write(G.fmt(p.loot)); } if (!p.won && this.p3.y < 0.9) { this.lootPrice.visible = true; this.lootPrice.position.set(this.p3.x, this.p3.y + y + 0.56, this.p3.z); } }
           if (p.crown) { king = p; this.crown.position.copy(this.p3); this.crown.quaternion.copy(this.q4); this.crown.scale.copy(this.s3); this.crown.children[0].position.y = p.hy + (p.value >= 500 ? 0.23 : 0.13); }
         }
-        if (!p.value) {
-          let o = this.special.get(p.id); if (!o) { o = p.kind === 'kaktus' ? M.cactus() : M.gift(p.power); this.special.set(p.id, o); this.scene.add(o); }
+        if (!p.value && this.blind) { const o = this.special.get(p.id); if (o) o.visible = false; }
+        else if (!p.value) {
+          let o = this.special.get(p.id); if (!o) { o = p.kind === 'kaktus' ? M.cactus(p.gold) : M.gift(p.power); this.special.set(p.id, o); this.scene.add(o); } o.visible = true;
           o.position.copy(this.p3); o.quaternion.copy(this.q4); o.scale.copy(this.s3);
         }
       }
@@ -1460,7 +1477,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       if (this.hop) { // the from roll keeps riding, so the leap starts wherever it is by now
         const u = Math.min(1, (this.hop.t += dt) / 0.7), e = u * u * (3 - 2 * u); c.position.y += y; head.position.y = 0;
         c.position.lerpVectors(was, c.position.clone(), e); c.position.y += Math.sin(u * Math.PI) * 0.8; c.rotation.set(0, u * TAU, 0); c.scale.setScalar(1 + Math.sin(u * Math.PI) * 0.35);
-        if (u >= 1) { this.hop = null; this.sparks(c.position.x, c.position.y, c.position.z, 22, 2.6); } return;
+        if (u >= 1) { this.hop = null; if (!this.blind) this.sparks(c.position.x, c.position.y, c.position.z, 22, 2.6); } return;
       }
       (this.crownAt = this.crownAt || new X.Vector3()).copy(c.position).y += y;
       if (king.won || c.position.y >= (this.shaking ? 0.9 : 0.3)) return;
@@ -1702,7 +1719,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
 
   /* k, letter by letter: the version of this line, the kind of our last attack, our swings (2), how many of the other one's attacks have
      been dealt with, how the last of those ended (h it hit, b it was blocked), and what our crown is worth in hundreds (2) */
-  const VERSION = 'b', L = n => String.fromCharCode(97 + n % 26), LL = n => L(Math.floor(n / 26)) + L(n), un = c => c.charCodeAt(0) - 97, un2 = (s, i) => un(s[i]) * 26 + un(s[i + 1]);
+  const VERSION = 'c', L = n => String.fromCharCode(97 + n % 26), LL = n => L(Math.floor(n / 26)) + L(n), un = c => c.charCodeAt(0) - 97, un2 = (s, i) => un(s[i]) * 26 + un(s[i + 1]);
   const hear = p => { const a = p && p.a, k = a && a.k; if (typeof k !== 'string' || !/^[a-z]{8}$/.test(k)) return null; return { v: k[0], n: +a.n || 0, kind: k[1], swings: un2(k, 2), got: k[4], end: k[5], pot: un2(k, 6) * 100 }; };
 
   class Duel {
@@ -1923,7 +1940,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   }
 
   function foeChips() { // what the attacks are doing right now
-    if (!round.duel) return []; const r = round, o = [], n = to => Math.max(1, to - r.used); if (r.slaps || r.prank && r.prank.foe) o.push(['Tepukan Oyen', 'foe']); if (r.fast) o.push(['Ngebut · ' + n(r.rush ? r.rush.to : r.used + 1), 'foe']); for (const g of r.guests) if (g.p) o.push(['Kaktus kiriman · ' + n(g.to), 'foe']);
+    if (!round.duel) return []; const r = round, o = [], n = to => Math.max(1, to - r.used); if (r.slaps || r.prank && r.prank.foe) o.push(['Tepukan Oyen', 'foe']); if (r.fast) o.push(['Super ngebut · ' + n(r.rush ? r.rush.to : r.used + 1), 'foe']); for (const g of r.guests) if (g.p) o.push(['Kaktus emas · ' + n(g.to), 'foe']);
     if (r.blind) o.push(['Buta · ' + Math.ceil(r.blind), 'foe']); if (r.away) o.push(['Mahkota dicuri · ' + Math.ceil(r.away), 'foe']); if (r.looted) o.push(['Mahkota curian · ' + Math.ceil(r.looted), 'mine']); return o;
   }
 
@@ -1981,7 +1998,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     if (e === 'reload' && live) A.play('reload');
     if (e === 'warn') { hud(); A.play('ui'); buzz([30, 60, 30]); shout(CHANGE[d] + '!', d === 'balik' ? 'Meja berputar ke arah sebaliknya' : d === 'cepat' ? 'Meja dan lengan makin cepat' : 'Meja jadi lebih santai', 'cool', 2000, 5); }
     if (e === 'steady' && live) hud();
-    if (e === 'ouch') { A.play('ouch'); buzz([40, 40, 60]); view.setMood('aduh', 1.5); shout('Aduh, kaktus!', round.duel ? 'Cakarmu macet ' + G.DUEL.stuck + ' detik' : 'Hilang 1 kredit', 'sad', 1600, 4); hud(); }
+    if (e === 'ouch') { A.play('ouch'); buzz([40, 40, 60]); view.setMood('aduh', 1.5); shout(d.gold ? 'Aduh, kaktus emas!' : 'Aduh, kaktus!', round.duel ? 'Cakarmu macet ' + (d.gold ? G.DUEL.jam : G.DUEL.stuck) + ' detik' : 'Hilang 1 kredit', 'sad', 1600, 4); hud(); }
     if (e === 'fuse') view.sparks(d.body.position.x, 0, 2.5, 14, 2);
     if (e === 'boom') { A.play('boom'); buzz([60, 30, 90]); view.sparks(d.x, d.y + 0.2, d.z, 60, 6); shout('Duar!', '', 'gold', 900, 3); }
     if (e === 'gain') {
@@ -1996,9 +2013,11 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     }
     if (e === 'power') { A.play('power'); view.sparks(d.piece.body.position.x, 0, 2.5, 26, 4); if (d.kind !== 'petasan') shout(G.POWERS[d.kind].name, G.POWERS[d.kind].turns ? 'untuk ' + G.POWERS[d.kind].turns + ' ayunan' : '', 'cool', 1500, 3); hud(); }
     if (e === 'charge') { A.play('grow'); if (live) attack(); return; }
-    if (e === 'loot') { const q = d.body.position; view.sparks(q.x, 0.5, q.z, 30, 3); return; }
+    if (e === 'bolt') { const q = d.body.position; A.play('power'); view.sparks(q.x, 0, 2.5, 34, 5); shout('Drum petir!', round.store.length < G.DUEL.store ? 'Dapat 1 serangan' : 'Simpananmu sudah penuh', 'cool', 1400, 4); return; }
+    if (e === 'newbolt') { if (live && round && !round.hold) { A.play('reload'); if (!round.blind) view.sparks(d.body.position.x, 0.4, d.body.position.z, 16, 2.4); } return; }
+    if (e === 'loot') { if (round.blind) return; const q = d.body.position; view.sparks(q.x, 0.5, q.z, 30, 3); return; }
     if (e === 'guest') { A.play('ouch'); return; }
-    if (e === 'unguest') { const q = d.body.position; view.sparks(q.x, 0.2, q.z, 14, 2); return; }
+    if (e === 'unguest') { if (round.blind) return; const q = d.body.position; view.sparks(q.x, 0.2, q.z, 14, 2); return; }
     if (e === 'closed') { bank(); hud(); }
     if (e === 'settled') {
       bank(); hud(); const cut = d.broke ? 'beruntun putus' : '';
@@ -2041,23 +2060,23 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   function copyLink() { const t = link(), say = ok => { if (duel) { $('duelcopy').textContent = ok ? 'Tautan tersalin' : 'Salin tautan'; if (!ok) note('Kirim saja kodenya ke temanmu.'); } }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => say(true), () => say(false)); else say(false); }
   function shareLink() { A.play('ui'); navigator.share({ title: 'Gubrak!', text: 'Ayo duel di Gubrak! Kode ruangannya ' + duel.code + '.', url: link() }).catch(e => { if (e && e.name !== 'AbortError') copyLink(); }); }
   /* attacks: the button at the lower right sends the oldest stored one, or blocks with it during the second of warning */
-  const KIND = k => G.ATTACKS[k] || { name: 'Serangan', short: '?' }; let atkT = '';
-  function attack() {
-    if (!round.duel) return; const n = round.store.length, inc = duel && duel.inc, guard = inc && n > 0, ready = !inc && n > 0 && duel && duel.armed, word = inc ? (n ? 'Tangkis!' : 'Awas!') : duel && duel.flying ? 'Dikirim' : 'Serang', name = inc ? '' : n ? KIND(round.store[0]).short : duel && duel.flying ? '' : 'menang 2×', t = [word, name, n, guard, ready].join(); if (t === atkT) return; atkT = t;
-    $('atkword').textContent = word; $('atkname').textContent = name; $('atk').className = guard ? 'guard' : ready ? 'ready' : ''; $('atk').setAttribute('aria-disabled', !(guard || ready)); $('atkpips').textContent = ''; for (let i = 0; i < G.DUEL.store; i++) $('atkpips').append(el('i', i < n ? 'on' : ''));
+  const KIND = k => G.ATTACKS[k] || { name: 'Serangan', tint: '#6b3fd4' }; let atkT = '';
+  function glyph(id, kind, tint) { const c = $(id), g = c.getContext('2d'), n = c.width; g.clearRect(0, 0, n, n); if (tint) { g.fillStyle = tint; g.fillRect(0, 0, n, n); } g.save(); if (tint) { g.translate(n * 0.1, n * 0.1); g.scale(0.8, 0.8); } G.models.icon(g, kind, n / 100); g.restore(); }
+  function attack() { // both buttons as they should look now
+    if (!round.duel) return; const [k, next] = round.store, guard = !!(duel && duel.inc && k), ready = !!(k && duel && duel.armed), t = [k, next, guard, ready].join(); if (t === atkT) return; atkT = t;
+    glyph('atkicon', k || 'kosong'); $('atk').style.setProperty('--tint', k ? KIND(k).tint : ''); $('atk').className = 'side' + (k ? ' has' : '') + (ready ? ' ready' : ''); $('atknext').hidden = !next; if (next) glyph('atknext', next, KIND(next).tint); glyph('deficon', 'perisai'); $('def').className = 'side' + (guard ? ' guard' : '');
+    $('atk').setAttribute('aria-disabled', !ready); $('atk').setAttribute('aria-label', k ? 'Serang: ' + KIND(k).name + (next ? '. Berikutnya ' + KIND(next).name : '') : 'Serang, simpanan kosong'); $('def').setAttribute('aria-disabled', !guard); $('def').setAttribute('aria-label', guard ? 'Tangkis sekarang' : 'Tangkis');
   }
-  function atk() {
-    if (screen !== 'play' || !round.duel || !duel || round.hold || !round.store.length) return; A.start();
-    if (duel.inc) { round.store.shift(); duel.strike(true); attack(); return; }
-    if (!duel.armed) return; const k = round.store.shift(); duel.fire(k); A.play('swing'); buzz(30); shout(KIND(k).name + '!', 'Dikirim ke meja lawan', 'cool slim', 1100, 5); attack();
-  }
+  const may = () => screen === 'play' && round.duel && duel && !round.hold && round.store.length;
+  function block() { if (!may() || !duel.inc) return; A.start(); round.store.shift(); duel.strike(true); attack(); }        // pressed together with the other one, each takes its own from the store, as long as there is one
+  function atk() { if (!may() || !duel.armed) return; A.start(); const k = round.store.shift(); duel.fire(k); A.play('swing'); buzz(30); shout(KIND(k).name + '!', 'Dikirim ke meja lawan', 'cool slim', 1100, 5); attack(); }
   function tell(e, x) { // what the connection says
     if (e === 'swings') { round.foeSwings = x; round.pot(); return; }
-    if (e === 'warn') { A.play('hop'); buzz([60, 40, 60]); shout('Awas, ' + KIND(x).name.replace(/^./, c => c.toLowerCase()) + '!', round.store.length ? 'Tekan Tangkis!' : 'Simpananmu kosong', 'sad', 1000, 8); attack(); return; }
-    if (e === 'hit') { round.struck(x); duel.swung(round.used, round.jack); A.play(x === 't' ? 'meow' : 'ouch'); buzz([40, 30, 80]); view.setMood(x === 'g' ? 'kaget' : 'senang', 1); shout(KIND(x).name + '!', { t: 'Tiga kali berturut-turut', k: 'Satu kaktus selama 3 ayunan', n: 'Meja lebih cepat selama 3 ayunan', m: 'Mahkotamu balik dalam 5 detik', g: 'Semua gulungan hitam 5 detik' }[x] || '', 'sad', 1500, 8); attack(); hud(); return; }
+    if (e === 'warn') { A.play('hop'); buzz([60, 40, 60]); shout('Awas, ' + KIND(x).name.replace(/^./, c => c.toLowerCase()) + '!', round.store.length ? 'Tekan perisai!' : 'Simpananmu kosong', 'sad', 1000, 8); attack(); return; }
+    if (e === 'hit') { round.struck(x); duel.swung(round.used, round.jack); A.play(x === 't' ? 'meow' : 'ouch'); buzz([40, 30, 80]); view.setMood(x === 'g' ? 'kaget' : 'senang', 1); shout(KIND(x).name + '!', { t: 'Tiga kali berturut-turut', k: 'Jangan sampai masuk lubang, 5 ayunan', n: 'Meja 2× lebih cepat selama 3 ayunan', m: 'Mahkotamu balik dalam 7 detik', g: 'Semuanya hitam selama 7 detik' }[x] || '', 'sad', 1500, 8); attack(); hud(); return; }
     if (e === 'blocked') { A.play('power'); buzz(40); shout('Ditangkis!', '', 'gold', 1000, 8); attack(); return; }
     if (e === 'whistle') { attack(); return; }
-    if (e === 'landed') { const got = !x.blocked && x.kind === 'm' && round.loot(x.pot); A.play(x.blocked ? 'miss' : 'win'); shout(x.blocked ? 'Ditangkis lawan' : got ? 'Mahkota lawan di mejamu!' : 'Kena!', x.blocked ? '' : got ? 'Isinya ' + fmt(x.pot) + ', balik dalam 5 detik' : KIND(x.kind).name + ' mendarat di meja lawan', x.blocked ? 'sad' : 'cool slim', got ? 1700 : 1200, 6); attack(); hud(); return; }
+    if (e === 'landed') { const got = !x.blocked && x.kind === 'm' && round.loot(x.pot); A.play(x.blocked ? 'miss' : 'win'); shout(x.blocked ? 'Ditangkis lawan' : got ? 'Mahkota lawan di mejamu!' : 'Kena!', x.blocked ? '' : got ? 'Isinya ' + fmt(x.pot) + ', balik dalam 7 detik' : KIND(x.kind).name + ' mendarat di meja lawan', x.blocked ? 'sad' : 'cool slim', got ? 1700 : 1200, 6); attack(); hud(); return; }
     if (rematch && e !== 'count' && e !== 'go' && e !== 'foe' && e !== 'time' && e !== 'over') { again(e, x); return; }
     if (e === 'room') { lobby(duel.n === 'p1'); if (duel.n === 'p1') { keep({ code: duel.code, n: duel.n, key: duel.key }); note('Nunggu temanmu masuk. Kamu boleh pindah ke aplikasi lain untuk mengirim kodenya.'); } else note('Sudah masuk. Nunggu temanmu balik ke gamenya…'); }
     if (e === 'met' && duel.n === 'p1') { note('Temanmu sudah masuk!'); buzz(40); }
@@ -2279,7 +2298,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     if (shoutT > 0 && (shoutT -= dt) <= 0) { $('shout').textContent = ''; shoutRank = 0; }
     if (screen === 'play') {
       const rest = round.ready4tap, b = $('tap').classList; if (b.contains('wait') !== !rest) b.toggle('wait', !rest);
-      tip(shoutT <= 0 && duel && round.store.length && !duel.shots && !duel.inc && !round.over ? 'Tekan Serang untuk mengganggu lawan' : shoutT <= 0 && duel && round.over ? 'Nunggu ayunan terakhir lawan…' : round.left <= 0 || round.hold || shoutT > 0 ? '' : round.used < 3 ? 'Tekan sebelum incaranmu lewat di depan' : round.left === 1 ? 'Kredit terakhir!' : '');
+      tip(shoutT <= 0 && duel && round.store.length && !duel.shots && !duel.inc && !round.over ? 'Tekan ikon kanan untuk menyerang' : shoutT <= 0 && duel && round.over ? 'Nunggu ayunan terakhir lawan…' : round.left <= 0 || round.hold || shoutT > 0 ? '' : round.used < 3 ? 'Tekan sebelum incaranmu lewat di depan' : round.left === 1 ? 'Kredit terakhir!' : '');
     }
     view.draw(sim, round, screen === 'paused' ? 0 : dt, screen === 'paused' ? 0 : acc);
     A.tick(false);
@@ -2299,9 +2318,9 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     for (const id of ['tapzone', 'tap']) $(id).addEventListener('click', e => { if (e.detail === 0) tap(); }); // keyboards and screen readers
     addEventListener('keydown', e => {
       if (e.key === 'Escape') { if (screen === 'wipe') { $('wipeno').click(); return; } if (screen === 'move') { $('moveback').click(); return; } if (screen === 'moveyes') { $('moveno').click(); return; } if (screen === 'starask') { $('starno').click(); return; } if (screen === 'duel') { $('duelback').click(); return; } if (screen === 'duelquit') { $('duelstay').click(); return; } if (screen === 'duelend') { $('duelhome').click(); return; } if (screen === 'play') pause(); else if (screen === 'paused') resume(); else if (screen === 'shop' || screen === 'help' || screen === 'arcade') { A.play('ui'); show(back); } return; }
-      if (screen === 'play' && round.duel && !e.repeat && (e.key === 's' || e.key === 'S')) { atk(); return; }
+      if (screen === 'play' && round.duel && !e.repeat && /^[sa]$/i.test(e.key)) { if (/s/i.test(e.key)) atk(); else block(); return; }
       if (screen !== 'play' || e.repeat || (e.key !== ' ' && e.key !== 'Enter')) return;
-      if (document.activeElement === $('pause') || document.activeElement === $('atk')) return; e.preventDefault(); tap();
+      if (document.activeElement === $('pause') || document.activeElement === $('atk') || document.activeElement === $('def')) return; e.preventDefault(); tap();
     });
     addEventListener('contextmenu', e => { if (e.target.tagName !== 'TEXTAREA') e.preventDefault(); });   // a long press must still paste and copy a code
     all('[data-go]').forEach(b => (b.onclick = () => go(b.dataset.go))); all('[data-back]').forEach(b => (b.onclick = () => { A.play('ui'); show(back); }));
@@ -2316,7 +2335,8 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     if (duels) {
       $('duelgo').hidden = false; $('duelgo').onclick = () => { A.start(); openDuel(); }; $('duelmake').onclick = () => ask('make'); $('dueljoin').onclick = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); ask('join', $('duelcode').value); }; $('duelcode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('dueljoin').click(); } });
       $('duelback').onclick = () => { A.play('ui'); if (duel) { openDuel(); return; } show('title'); }; $('duelshare').onclick = shareLink; $('duelcopy').onclick = () => { A.play('ui'); copyLink(); };
-      $('duelstay').onclick = () => { A.play('ui'); show('play'); }; $('duelleave').onclick = () => { bank(); homeDuel(); }; $('duelmore').onclick = more; $('atk').addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); e.stopPropagation(); atk(); }); $('atk').addEventListener('click', e => { if (e.detail === 0) atk(); }); $('duelhome').onclick = () => homeDuel();
+      $('duelstay').onclick = () => { A.play('ui'); show('play'); }; $('duelleave').onclick = () => { bank(); homeDuel(); }; $('duelmore').onclick = more; $('atk').addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); e.stopPropagation(); atk(); }); $('atk').addEventListener('click', e => { if (e.detail === 0) atk(); }); $('def').addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); e.stopPropagation(); block(); }); $('def').addEventListener('click', e => { if (e.detail === 0) block(); });
+      for (const [k, t] of [['t', 'Oyen menepuk meja lawan 3 kali berturut-turut.'], ['k', 'Ada di meja lawan selama 5 ayunan. Kalau masuk lubang, cakarnya macet 5 detik.'], ['n', 'Meja lawan berputar 2× lebih cepat selama 3 ayunan.'], ['m', 'Mahkota lawan pindah ke mejamu selama 7 detik, lalu balik.'], ['g', 'Semua yang ada di meja lawan jadi gulungan hitam yang sama selama 7 detik.']]) { const dt = el('dt'), dd = el('dd', '', ' ' + t); dt.append(iconCanvas(k, KIND(k).tint, 92)); dd.prepend(el('b', '', KIND(k).name)); $('duelkinds').append(dt, dd); } $('duelhome').onclick = () => homeDuel();
       addEventListener('hashchange', hashDuel); hashDuel();
       let was = null; try { was = JSON.parse(sessionStorage.getItem(KEEP) || 'null'); } catch (e) { /* nothing kept */ } if (was && was.key && G.Duel.right(was.code) && screen === 'title') { openDuel(); ask('back', was); }
     }
