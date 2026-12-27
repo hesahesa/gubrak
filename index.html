@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-version="6a0fe2035894">
+<html lang="id" data-version="4b7c8831a1b4">
 <head>
 <meta charset="utf-8">
 <title>Gubrak! Menara tiket Oyen</title>
@@ -20,9 +20,10 @@
 
   <div id="hud" class="game">
     <div class="count"><svg class="ic" viewBox="0 0 48 32" aria-hidden="true"><path d="M3 3h42v8a5 5 0 0 0 0 10v8H3v-8a5 5 0 0 0 0-10z" fill="#ffd23f"/><path d="M24 7l2.6 5.4 5.9.8-4.3 4.1 1 5.9L24 20.4l-5.2 2.8 1-5.900-4.3-4.1 5.9-.8z" fill="#e0186c"/></svg><b id="won">0</b></div>
-    <div class="count" id="leftbox"><svg class="ic paw" viewBox="0 0 40 40" aria-hidden="true"><g fill="#ff9330"><ellipse cx="20" cy="27" rx="11" ry="9"/><circle cx="7" cy="17" r="4.500"/><circle cx="15" cy="9" r="4.800"/><circle cx="25" cy="9" r="4.800"/><circle cx="33" cy="17" r="4.500"/></g></svg><b id="left">12</b><span class="sr">kredit tersisa</span></div>
+    <div class="count" id="leftbox"><svg class="ic paw" viewBox="0 0 40 40" aria-hidden="true"><g fill="#ff9330"><ellipse cx="20" cy="27" rx="11" ry="9"/><circle cx="7" cy="17" r="4.500"/><circle cx="15" cy="9" r="4.800"/><circle cx="25" cy="9" r="4.800"/><circle cx="33" cy="17" r="4.500"/></g></svg><svg class="ic clock" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="21" r="16" fill="#19c8f0"/><path d="M20 11v11l7 4" fill="none" stroke="#2a0f45" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round"/></svg><b id="left">12</b><span class="sr" id="leftwhat">kredit tersisa</span></div>
     <button id="pause" type="button" class="round" aria-label="Jeda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
   </div>
+  <div id="rival" class="game"><span id="rivalname">Lawan</span><b id="rivalwon">0</b></div>
   <div id="chips" class="game"></div>
   <div id="shout" class="game" role="status" aria-live="polite"></div>
   <p id="tip" class="game"></p>
@@ -34,6 +35,7 @@
     <p class="lead" id="levelinfo" role="status"></p>
     <button type="button" class="big easy" id="start" disabled><b>Main</b><span>20 kredit gratis, isi ulang sepuasnya</span></button>
     <p id="load" role="status">Menyalakan mesin…</p>
+    <button type="button" class="btn duelgo" id="duelgo" hidden>Duel berdua</button>
     <div class="row">
       <button type="button" class="btn" data-go="shop"><svg class="ic" viewBox="0 0 48 32" aria-hidden="true"><path d="M3 3h42v8a5 5 0 0 0 0 10v8H3v-8a5 5 0 0 0 0-10z" fill="#ffd23f"/></svg><span>Toko</span> <b class="bank">0</b></button>
       <button type="button" class="btn" data-go="arcade">Ruanganku</button>
@@ -128,6 +130,43 @@
     <button type="button" class="btn go" id="resume">Lanjut main</button>
     <div class="row small"><button type="button" class="btn thin" data-set="sfx" aria-pressed="true">Suara nyala</button><button type="button" class="btn thin" data-set="music" aria-pressed="true">Musik nyala</button></div>
     <button type="button" class="btn" id="quit">Selesai, simpan tiket</button>
+  </section>
+
+  <section id="duel" class="sheet full" hidden>
+    <header><h2>Duel berdua</h2><button type="button" class="btn thin" id="duelback">Tutup</button></header>
+    <div class="body">
+      <div id="duelmenu">
+        <p class="big2">Dua HP, meja masing-masing, 2 menit. Tiket terbanyak menang.</p>
+        <button type="button" class="btn go" id="duelmake">Buat ruangan</button>
+        <p class="or">atau masuk ke ruangan temanmu</p>
+        <input id="duelcode" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="80" placeholder="Kode ruangan" aria-label="Kode ruangan">
+        <button type="button" class="btn go cool" id="dueljoin">Masuk</button>
+      </div>
+      <div id="duelroom" hidden>
+        <p>Kode ruanganmu</p>
+        <p id="duelshow"></p>
+        <button type="button" class="btn go" id="duelshare">Bagikan ke teman</button>
+        <button type="button" class="btn" id="duelcopy">Salin tautan</button>
+      </div>
+      <p id="duelnote" role="status"></p>
+      <ul id="duelrules"><li>Duel butuh internet di kedua HP.</li><li>Mejanya selalu Meja biasa, dan upgrade serta bintang tidak dihitung.</li><li>Tidak ada kredit. Ayun sebanyak mungkin sampai waktu habis.</li><li>Kena kaktus: cakarmu macet 3 detik.</li><li>Tiket yang kamu dapat tetap masuk simpananmu.</li><li>Kalau koneksi putus lebih dari 15 detik, yang masih tersambung menang.</li></ul>
+    </div>
+  </section>
+
+  <section id="duelquit" class="sheet mid" hidden>
+    <h2>Keluar dari duel?</h2>
+    <p>Lawanmu langsung menang. Waktu tetap jalan.</p>
+    <button type="button" class="btn go" id="duelstay">Lanjut duel</button>
+    <button type="button" class="btn" id="duelleave">Ya, keluar</button>
+  </section>
+
+  <section id="duelend" class="sheet mid" hidden>
+    <h2 id="duelhead"></h2>
+    <div id="duelscore"><p class="me"><span>Kamu</span><b id="duelmine">0</b></p><p><span>Lawan</span><b id="dueltheirs">0</b></p></div>
+    <p id="duelwhy"></p>
+    <p id="duelgot"></p>
+    <button type="button" class="btn go" id="duelmore">Duel lagi</button>
+    <button type="button" class="btn" id="duelhome">Selesai</button>
   </section>
 
   <section id="end" class="sheet mid" hidden>
