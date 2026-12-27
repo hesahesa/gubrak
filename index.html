@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-version="4b7c8831a1b4">
+<html lang="id" data-version="9802d1087ac5">
 <head>
 <meta charset="utf-8">
 <title>Gubrak! Menara tiket Oyen</title>
@@ -27,7 +27,7 @@
   <div id="chips" class="game"></div>
   <div id="shout" class="game" role="status" aria-live="polite"></div>
   <p id="tip" class="game"></p>
-  <div id="pad" class="game"><button id="tap" type="button"><span>TAP</span></button></div>
+  <div id="pad" class="game"><button id="tap" type="button"><span>TAP</span></button><button id="atk" type="button"><b id="atkword">Serang</b><span id="atkname"></span><i id="atkpips" aria-hidden="true"></i></button></div>
 
   <section id="title" class="sheet low">
     <h1 class="sr">Gubrak!</h1>
@@ -149,7 +149,10 @@
         <button type="button" class="btn" id="duelcopy">Salin tautan</button>
       </div>
       <p id="duelnote" role="status"></p>
-      <ul id="duelrules"><li>Duel butuh internet di kedua HP.</li><li>Mejanya selalu Meja biasa, dan upgrade serta bintang tidak dihitung.</li><li>Tidak ada kredit. Ayun sebanyak mungkin sampai waktu habis.</li><li>Kena kaktus: cakarmu macet 3 detik.</li><li>Tiket yang kamu dapat tetap masuk simpananmu.</li><li>Kalau koneksi putus lebih dari 15 detik, yang masih tersambung menang.</li></ul>
+      <h3>Lima serangan</h3>
+      <dl id="duelkinds"><dt>Tepuk ×3</dt><dd>Oyen menepuk meja lawan tiga kali berturut-turut.</dd><dt>Kaktus</dt><dd>Satu kaktus tambahan di meja lawan selama 3 ayunan.</dd><dt>Ngebut</dt><dd>Meja lawan berputar lebih cepat selama 3 ayunan.</dd><dt>Mahkota</dt><dd>Mahkota lawan pindah ke mejamu selama 5 detik, lalu balik.</dd><dt>Buta</dt><dd>Semua gulungan lawan jadi hitam selama 5 detik.</dd></dl>
+      <h3>Aturan duel</h3>
+      <ul id="duelrules"><li>Duel butuh internet di kedua HP.</li><li>Mejanya selalu Meja biasa, dan upgrade serta bintang tidak dihitung.</li><li>Tidak ada kredit. Ayun sebanyak mungkin sampai waktu habis.</li><li>Menang 2 kali beruntun mengisi satu serangan acak. Simpanan maksimal 2. Tekan tombol di kanan bawah untuk melepasnya.</li><li>Kalau diserang, ada 1 detik untuk menekan Tangkis. Satu tangkisan memakai satu serangan simpananmu.</li><li>Tiap 3 ayunan, punyamu atau lawan, jackpot kalian berdua naik 100. Setelah dimenangkan, hanya punya pemenangnya yang balik ke 1.000.</li><li>Kena kaktus: cakarmu macet 3 detik.</li><li>Tiket yang kamu dapat tetap masuk simpananmu.</li><li>Kalau koneksi putus lebih dari 15 detik, yang masih tersambung menang.</li></ul>
     </div>
   </section>
 
@@ -165,7 +168,8 @@
     <div id="duelscore"><p class="me"><span>Kamu</span><b id="duelmine">0</b></p><p><span>Lawan</span><b id="dueltheirs">0</b></p></div>
     <p id="duelwhy"></p>
     <p id="duelgot"></p>
-    <button type="button" class="btn go" id="duelmore">Duel lagi</button>
+    <button type="button" class="btn go" id="duelmore">Main lagi</button>
+    <p id="duelwait" role="status"></p>
     <button type="button" class="btn" id="duelhome">Selesai</button>
   </section>
 
