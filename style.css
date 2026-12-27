@@ -36,7 +36,7 @@ button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
 #shout { position: absolute; left: 0; right: 0; top: 25%; text-align: center; pointer-events: none; padding: 0 12px; }
 #shout b { display: inline-block; font: 400 34px/1.05 "Bowlby One", "Arial Black", sans-serif; color: #fff; background: var(--pink); padding: 8px 18px 10px; border-radius: 14px; transform: rotate(-2deg); }
 #shout span { display: table; margin: 6px auto 0; background: var(--ink); border-radius: 10px; padding: 3px 14px; font-weight: 700; font-size: 18px; }
-#shout.gold b { background: var(--yellow); color: var(--ink); font-size: 46px; } #shout.cool b { background: var(--cyan); color: var(--ink); } #shout.sad b { background: #6b3fd4; font-size: 28px; }
+#shout.gold b { background: var(--yellow); color: var(--ink); font-size: 46px; } #shout.cool b { background: var(--cyan); color: var(--ink); } #shout.sad b { background: #6b3fd4; font-size: 28px; } #shout.slim b { font-size: 28px; }
 #shout.in b { animation: pop .28s cubic-bezier(.2, 1.6, .4, 1); }
 @keyframes pop { from { transform: rotate(-7deg) scale(.4); } to { transform: rotate(-2deg) scale(1); } }
 .plus { position: absolute; left: 0; top: 0; font: 400 24px/1 "Bowlby One", "Arial Black", sans-serif; color: var(--yellow); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; opacity: 0; will-change: transform; }

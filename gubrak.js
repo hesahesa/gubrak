@@ -57,6 +57,13 @@
     { name: 'Meja ngamuk',      best: 'meja4', speeds: [2.2, -2.6, 3, -2.2, 2.6, -3], every: 3, goal: 8000, grow: 150, n: { hadiah: 1, kaktus: 3 }, info: 'arah dan kecepatan berganti tiap 3 ayunan, 3 kaktus.' }
   ];
   G.JACKPOT = 1000;                    // what the crowned roll is worth when it is put back
+  /* Surprises, only between presses and never two at once, nor together with a change of the table. every = somewhere in this many
+     presses after the last one, drawn afresh each time. slap: the cat slaps the table at x, z and pushes what lies within `reach`.
+     crown: the jackpot's crown hops to another roll that lies no further from the middle than `far`. */
+  G.SURPRISE = {
+    slap:  { every: [5, 8], wind: 0.8, rest: 0.6, x: 0.55, z: -1.5, push: 2.3, reach: 1.5 },
+    crown: { every: [4, 7], time: 0.9, far: 1.5 }
+  };
   G.CREDITS = 20;                      // free, and refilled free as often as you like
 
   // Power-up drums. turns = how many presses it lasts
@@ -293,7 +300,7 @@
     swing() {
       if (this.arm.state !== 'rest') return false; if (this.stale) this.settlePoses();
       const a = this.arm; a.state = 'out'; a.t = 0; a.touched = 0;
-      a.aim = this.pieces.filter(p => p.frozen && p.value >= 300).map(p => ({ p, dt: this.early(p) }));
+      a.aim = this.pieces.filter(p => p.frozen && (p.value >= 300 || p.crown)).map(p => ({ p, dt: this.early(p) }));
       this.on('swing'); return true;
     }
     stepArm(dt) {
@@ -505,20 +512,21 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       sim.on = (e, d) => this.hear(e, d);
       this.owed = []; this.fuses = []; this.bag = []; this.reset();
       if (opts.fresh !== false) { this.clearing = true; sim.clear(); this.clearing = false; this.lay(); }
-      sim.omega = sim.omegaTarget = this.rules.speeds[0];
+      sim.omega = sim.omegaTarget = this.rules.speeds[0]; this.wearCrown();
     }
     reset() { // a new set of credits; the table stays as it lies
       this.left = G.CREDITS; this.used = 0; this.won = 0; this.rolls = 0; this.best = 0; this.big = 0; this.cactus = 0;
       this.power = { raksasa: 0, pelan: 0, dobel: 0 }; this.slowNext = false; this.open = null; this.over = false;
       this.streak = 0; this.changing = ''; this.phase = 0; this.next = 0; this.warn = 0; this.turning = true; this.sim.ramp = 4; // back to the table's first speed
+      this.prank = null; this.plan('slap'); this.plan('crown');
     }
     resume(from) { // go on where an updated page left off
       this.left = from.left; this.used = from.used; this.won = from.won; this.streak = from.streak || 0;
-      const L = this.rules; if (L.every) { this.phase = Math.floor(this.used / L.every) % L.speeds.length; this.sim.omega = L.speeds[this.phase]; } this.ready();
+      const L = this.rules; if (L.every) { this.phase = Math.floor(this.used / L.every) % L.speeds.length; this.sim.omega = L.speeds[this.phase]; } this.plan('slap'); this.plan('crown'); this.ready();
     }
     get rules() { return G.LEVELS[this.level - 1]; }
     get mult() { const q = this.perks.streak; return q[Math.min(this.streak, q.length - 1)]; }            // what the next win pays
-    get ready4tap() { return !this.over && !this.demo && this.left > 0 && !this.warn && !this.turning && this.sim.arm.state === 'rest' && !(this.open && this.open.t < 5 && this.tipping); }
+    get ready4tap() { return !this.over && !this.demo && this.left > 0 && !this.warn && !this.turning && !this.prank && this.sim.arm.state === 'rest' && !(this.open && this.open.t < 5 && this.tipping); }
     get quick() { return G.clamp(G.TABLE.speed / Math.abs(this.rules.speeds[this.phase]) * -1, 0.55, 1); }      // a faster table comes with an equally faster arm
     get tipping() { return this.sim.pieces.some(p => !p.frozen && !p.flat && !p.won); }                    // a roll going over the edge right now
     get toChange() { // presses until the table changes, 0 = after this one or right now, -1 = never
@@ -556,6 +564,30 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       for (const p of all) { const r = Math.hypot(p.x, p.z), a = Math.atan2(p.x, p.z) - s.angle; if (s.room(r, a, p.rad, -0.001)) s.add(p.k, r, a, p.k === 'hadiah' ? { power: this.nextPower() } : { look: Math.floor(this.rand() * 3) }); else this.owed.push({ kind: p.k, t: 1 }); }
     }
 
+    /* ---------- the crown: whoever wears it is worth the jackpot, whatever its own number says ---------- */
+    get crowned() { return this.sim.pieces.find(p => p.crown); }
+    wearCrown() { const p = this.sim.pieces.find(q => q.value === 1000 && q.frozen); if (p && !this.crowned) { p.crown = true; this.on('crown', { to: p }); } }   // it always starts on the 1000
+
+    /* ---------- surprises ---------- */
+    plan(kind) { const [a, b] = G.SURPRISE[kind].every; this.due = this.due || {}; this.due[kind] = this.used + a + Math.floor(this.rand() * (b - a + 1)); }
+    surprise() { // after a press, before the next one can start
+      for (const kind of ['crown', 'slap']) {
+        if (this.used < this.due[kind]) continue;
+        if (kind === 'crown') {
+          const from = this.crowned, far = G.SURPRISE.crown.far, on = this.sim.pieces.filter(p => p.value && p.frozen && !p.crown && Math.hypot(p.lp.x, p.lp.z) <= far); if (!from || !from.frozen || !on.length) continue;   // its roll is in the chute or still sliding: after the next press, then
+          const to = on[Math.floor(this.rand() * on.length)]; from.crown = false; to.crown = true; this.on('crown', { from, to });
+        }
+        this.plan(kind); this.prank = { kind, t: 0, hit: false }; this.on('prank', kind); return;
+      }
+    }
+    stepPrank() {
+      const k = this.prank, s = this.sim, Q = G.SURPRISE[k.kind]; k.t += T.dt;
+      if (k.kind === 'crown') { if (k.t >= Q.time) this.prank = null; }
+      else if (!k.hit) { if (k.t >= Q.wind) { k.hit = true; s.blast(Q.x, Q.z, Q.push / this.quick, Q.reach); this.on('slap', { x: Q.x, y: 0.1, z: Q.z }); } }
+      else if (k.t >= Q.wind + Q.rest) this.prank = null;
+      if (!this.prank) this.on('calm');
+    }
+
     /* ---------- playing ---------- */
     ready() { this.sim.setArm(this.power.raksasa > 0, this.slowNext, this.quick); }  // the arm the next press will get
     tap() {
@@ -576,10 +608,10 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       if (this.demo) return; const o = this.open;
       if (p.kind === 'hadiah') { if (o) o.extra = true; this.takePower(p); return; }
       if (p.kind === 'kaktus') { this.cactus++; if (this.left > 0) this.left--; this.on('ouch', p); return; }
-      const amount = Math.round((p.value === 1000 ? this.jack : p.value) * (o ? o.mult * (o.dobel ? 2 : 1) : 1) * this.perks.boost); this.won += amount; this.rolls++; this.slowNext = true;
+      const amount = Math.round((p.crown ? this.jack : p.value) * (o ? o.mult * (o.dobel ? 2 : 1) : 1) * this.perks.boost); this.won += amount; this.rolls++; this.slowNext = true;
       if (o) { o.won += amount; if (!o.rolls++) this.streak = o.had + 1; this.best = Math.max(this.best, o.won); }
-      if (p.value >= 500) this.big++;
-      this.on('gain', { piece: p, amount }); if (p.value === 1000) { this.on('jackpot', { piece: p, amount }); this.jack = this.perks.jack; this.on('jack', this.jack); }
+      if (p.value >= 500 || p.crown) this.big++;
+      this.on('gain', { piece: p, amount }); if (p.crown) { this.on('jackpot', { piece: p, amount }); this.jack = this.perks.jack; this.on('jack', this.jack); }
     }
     takePower(p) {
       const k = p.power, P = G.POWERS[k];
@@ -591,12 +623,13 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       const o = this.open; o.settled = true;
       for (const k in this.power) if (this.power[k] > 0) this.power[k]--;
       if (!o.won) { // tell the player how far off the big ones were
-        let best = null; for (const q of o.aim) if (!q.p.won && Math.abs(q.dt) < 0.75 && (!best || Math.abs(q.dt) < Math.abs(best.dt))) best = q; o.near = best ? { value: best.p.value, dt: best.dt } : null;
+        let best = null; for (const q of o.aim) if (!q.p.won && Math.abs(q.dt) < 0.75 && (!best || Math.abs(q.dt) < Math.abs(best.dt))) best = q; o.near = best ? { value: best.p.value, crown: !!best.p.crown, dt: best.dt } : null;
       }
       // a win made the streak longer, a power-up alone leaves it, anything else ends it (a late roll of this press still brings it back)
       if (!o.rolls && !o.extra) { o.broke = this.streak; this.streak = 0; }
       this.ready(); this.on('settled', o);
       const L = this.rules; if (L.every && this.left > 0 && this.used % L.every === 0) { this.next = (this.phase + 1) % L.speeds.length; this.warn = 1.4; this.changing = this.coming; this.on('warn', this.changing); }
+      else if (this.left > 0) this.surprise();
     }
     close() {
       const o = this.open; if (!o) return; if (!o.settled) this.settle(); this.open = null;
@@ -610,8 +643,10 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       if (this.warn > 0 && (this.warn -= T.dt) <= 0) { this.warn = 0; this.phase = this.next; this.turning = true; s.ramp = 4; this.ready(); }
       s.omegaTarget = sp[this.phase] * (this.power.pelan > 0 ? G.TABLE.slow : 1);
       if (this.turning && Math.abs(s.omega - s.omegaTarget) < 0.01) { this.turning = false; this.changing = ''; s.ramp = 1.2; this.on('steady'); }
+      if (this.prank) this.stepPrank();
       s.step();
       for (let i = this.fuses.length - 1; i >= 0; i--) if ((this.fuses[i].t -= T.dt) <= 0) { this.fuses.splice(i, 1); s.blast(0, 0.35, 3.4, 2.3); this.on('boom', { x: 0, y: 0.2, z: 1.6 }); }
+      if (s.arm.state === 'rest' && !(this.open && !this.open.settled) && !this.crowned) this.wearCrown();   // after a jackpot: back to the 1000, once that lies on the table
       if (this.owed.length && s.arm.state === 'rest') { const w = this.owed[0]; if ((w.t -= T.dt) <= 0) { const p = this.put(w.kind, true); if (p) { this.owed.shift(); this.on('reload', p); } else { this.owed.push(this.owed.shift()); w.t = 0.6; } } }
       if (this.open) { this.open.t += T.dt; if (!this.open.settled && this.open.t > 1 && s.arm.state === 'rest' && !this.fuses.length && (!this.tipping || this.open.t > 5)) this.settle();
         if (s.arm.state === 'rest' && !this.fuses.length && (this.open.t > 1.4 && !s.falling && !s.busy || this.open.t > 7 && !s.pieces.some(p => !p.frozen && !p.flat && !p.won))) this.close(); /* never while a roll is still tipping into the hole */ }
@@ -718,11 +753,11 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   M.rolls = function (scene) { // each look twice: the roll, and its picture in the mirror table
     const out = {};
     for (const key in M.LOOKS) {
-      const v = parseInt(key, 10), g = rollGeometry(G.PIECES[v], v >= 500), map = rollTexture(String(v), M.LOOKS[key]), n = v === 150 ? 44 : 6;
+      const v = parseInt(key, 10), g = rollGeometry(G.PIECES[v], v >= 500), map = rollTexture(G.fmt(v), M.LOOKS[key]), n = v === 150 ? 44 : 6;
       const m = new X.InstancedMesh(g, new X.MeshPhongMaterial({ map, shininess: 50, specular: 0x333333, emissive: v >= 300 ? new X.Color(M.LOOKS[key][0]).multiplyScalar(0.12) : 0 }), n); m.castShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m);
       const mg = g.clone(); mg.scale(1, -1, 1); const ix = mg.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } mg.computeVertexNormals();
       const mm = new X.InstancedMesh(mg, new X.MeshBasicMaterial({ map, color: 0xb8b8c8 }), n); mm.frustumCulled = false; mm.count = 0; scene.add(mm);
-      out[key] = { m, mm, relabel(text) { const old = m.material.map, now = rollTexture(text, M.LOOKS[key]); m.material.map = mm.material.map = now; old.dispose(); } };
+      out[key] = { m, mm };
     }
     return out;
   };
@@ -1083,7 +1118,8 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
 
       this.rolls = M.rolls(this.scene);
       this.price = M.price(); this.scene.add(this.price);
-      this.special = new Map();                      // piece id -> mesh (crown, power drums, cactus)
+      this.crown = new X.Group(); this.crown.add(M.crown(1.05)); this.scene.add(this.crown); this.crownId = 0; this.hop = null;
+      this.special = new Map();                      // piece id -> mesh (power drums, cactus)
       this.seen = new Map();                         // piece id -> time it first showed
       this.m4 = new X.Matrix4(); this.p3 = new X.Vector3(); this.q4 = new X.Quaternion(); this.s3 = new X.Vector3(1, 1, 1);
       this.look = { x: 0, y: 0 }; this.mood = 'biasa'; this.moodT = 0; this.wave = 0;
@@ -1296,9 +1332,9 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       const t = this.t, ang = sim.angle + sim.omega * rem;
       if (sim.stale) sim.settlePoses();
       this.tableG.rotation.y = ang;
-      this.drawPieces(sim, ang, rem, t); this.placeArms(sim);
+      this.drawPieces(sim, ang, rem, t, dt); this.placeArms(sim);
       { const hw = Math.max(sim.arm.half * 1.25, 0.18), k = hw > 0.2 ? 1.15 : 0.9; this.tool.scale.set(hw, k, k); }
-      this.drawCat(sim, dt, t);
+      this.drawCat(sim, dt, t, round);
       this.stepParticles(dt);
 
       // beacon turns on for a win
@@ -1314,11 +1350,11 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       this.r.render(this.scene, this.cam);
     }
 
-    setJack(v) { if (v === this.jack) return; this.jack = v; this.price.write(G.fmt(v)); this.rolls[1000].relabel(G.fmt(v)); }
-    drawPieces(sim, ang, rem, t) {
+    setJack(v) { if (v === this.jack) return; this.jack = v; this.price.write(G.fmt(v)); }
+    drawPieces(sim, ang, rem, t, dt) {
       const count = {}, live = new Set(); for (const k in this.rolls) count[k] = [0, 0];
       const qa = this.qa || (this.qa = new X.Quaternion()), up = this.up || (this.up = new X.Vector3(0, 1, 0)), c = Math.cos(ang), s = Math.sin(ang); qa.setFromAxisAngle(up, ang);
-      this.halo.visible = this.price.visible = false;
+      this.halo.visible = this.price.visible = false; let king = null; const was = this.crownFrom || (this.crownFrom = new X.Vector3());
       for (const p of sim.pieces) {
         live.add(p.id); let show = this.seen.get(p.id); if (show === undefined) { show = t + (p.delay || 0); this.seen.set(p.id, show); }
         const b = p.body;
@@ -1331,26 +1367,42 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
         if (p.value) {
           const key = M.lookOf(p), R = this.rolls[key], n = count[key]; if (n[0] < R.m.instanceMatrix.count) R.m.setMatrixAt(n[0]++, this.m4);
           if (!p.won && this.p3.y > 0 && this.p3.y < 0.6 && n[1] < R.mm.instanceMatrix.count) { const y = this.p3.y; this.p3.y = -y; this.qm = this.qm || new X.Quaternion(); this.qm.set(-this.q4.x, this.q4.y, -this.q4.z, this.q4.w); this.m4.compose(this.p3, this.qm, this.s3); R.mm.setMatrixAt(n[1]++, this.m4); this.p3.y = y; }
-          if (p.value === 1000 && !p.won && this.p3.y < 0.3) { this.halo.visible = true; this.halo.position.set(this.p3.x, 0.012, this.p3.z); this.halo.scale.setScalar(1 + Math.sin(t * 5) * 0.06); this.price.visible = true; this.price.position.set(this.p3.x, this.p3.y + 0.92, this.p3.z); }
+          if (this.hop && p.id === this.hop.from) was.copy(this.p3).y += p.hy + (p.value >= 500 ? 0.23 : 0.13);
+          if (p.crown) { king = p; this.crown.position.copy(this.p3); this.crown.quaternion.copy(this.q4); this.crown.scale.copy(this.s3); this.crown.children[0].position.y = p.hy + (p.value >= 500 ? 0.23 : 0.13); }
         }
-        if (!p.value || p.value === 1000) {
-          let o = this.special.get(p.id); if (!o) { o = p.value ? new X.Group() : p.kind === 'kaktus' ? M.cactus() : M.gift(p.power); if (p.value) { const w = M.crown(1.05); w.position.y = 0.36; o.add(w); } this.special.set(p.id, o); this.scene.add(o); }
+        if (!p.value) {
+          let o = this.special.get(p.id); if (!o) { o = p.kind === 'kaktus' ? M.cactus() : M.gift(p.power); this.special.set(p.id, o); this.scene.add(o); }
           o.position.copy(this.p3); o.quaternion.copy(this.q4); o.scale.copy(this.s3);
         }
       }
+      this.drawCrown(king, t, dt, was, live.has(this.crownId));
       for (const k in this.rolls) { const R = this.rolls[k]; R.m.count = count[k][0]; R.mm.count = count[k][1]; R.m.instanceMatrix.needsUpdate = R.mm.instanceMatrix.needsUpdate = true; }
       for (const [id, o] of this.special) if (!live.has(id)) { this.scene.remove(o); this.special.delete(id); }
       if (this.seen.size > 500) for (const id of this.seen.keys()) if (!live.has(id)) this.seen.delete(id);
       this.s3.set(1, 1, 1);
     }
 
-    drawCat(sim, dt, t) {
+    drawCrown(king, t, dt, was, stays) { // on its roll, or on its way through the air to the next one
+      const c = this.crown; c.visible = !!king; if (!king) { this.crownId = 0; return; }
+      if (king.id !== this.crownId) { this.hop = stays ? { from: this.crownId, t: 0 } : null; this.crownId = king.id; if (stays) was.copy(this.crownAt); }   // after a jackpot or on a new table it is simply there
+      const head = c.children[0], y = head.position.y;
+      if (this.hop) { // the from roll keeps riding, so the leap starts wherever it is by now
+        const u = Math.min(1, (this.hop.t += dt) / 0.7), e = u * u * (3 - 2 * u); c.position.y += y; head.position.y = 0;
+        c.position.lerpVectors(was, c.position.clone(), e); c.position.y += Math.sin(u * Math.PI) * 0.8; c.rotation.set(0, u * TAU, 0); c.scale.setScalar(1 + Math.sin(u * Math.PI) * 0.35);
+        if (u >= 1) { this.hop = null; this.sparks(c.position.x, c.position.y, c.position.z, 22, 2.6); } return;
+      }
+      (this.crownAt = this.crownAt || new X.Vector3()).copy(c.position).y += y;
+      if (king.won || c.position.y >= 0.3) return;
+      this.halo.visible = this.price.visible = true; this.halo.position.set(c.position.x, 0.012, c.position.z); this.halo.scale.setScalar(1 + Math.sin(t * 5) * 0.06); this.price.position.set(c.position.x, c.position.y + y + 0.56, c.position.z);
+    }
+
+    drawCat(sim, dt, t, round) {
       const c = this.cat, pw = { state: sim.arm.state, k: sim.arm.state === 'rest' ? 0 : 1, t: sim.arm.t };
       if (this.moodT > 0 && (this.moodT -= dt) <= 0) this.mood = 'biasa';
       const mood = this.mood, happy = mood === 'senang', hurt = mood === 'aduh', wow = mood === 'kaget';
       // eyes follow the best roll that is coming round to the front
       let tx = 0;
-      if (!happy && !hurt) { let best = -1; for (const p of sim.pieces) if (!p.won && p.value >= 300 && p.value > best) { best = p.value; tx = p.body.position.x; } tx = G.clamp(tx * 0.5, -1, 1); }
+      if (!happy && !hurt) { let best = -1; for (const p of sim.pieces) if (!p.won && (p.value >= 300 || p.crown) && (p.crown ? 1e6 : p.value) > best) { best = p.crown ? 1e6 : p.value; tx = p.body.position.x; } tx = G.clamp(tx * 0.5, -1, 1); }
       this.look.x += (tx - this.look.x) * Math.min(1, dt * 7);
       const blink = (t % 3.7) < 0.12 && !wow;
       for (const e of c.eyes) {
@@ -1368,9 +1420,13 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
 
       // it waves while it waits, and slaps its button when you press
       const down = pw.state === 'out' ? Math.min(1, pw.t / 0.07) : pw.state === 'hold' ? 1 : pw.state === 'back' ? Math.max(0, 1 - pw.t / 0.3) : 0, hi = Math.sin(t * (happy ? 14 : 2.6)) * (happy ? 0.16 : 0.05);
-      const px = 0.86 + hi * 0.6, py = 2.02 + hi - down * 1.35, pz = 0.42 + down * 0.35;
-      c.paw.position.set(px, py, pz); c.paw.rotation.set(-0.35 + down * 1.2, 0, -0.25 * (1 - down)); c.paw.scale.set(0.3, 0.95, 0.95);
-      const sx = 0.46, sy = 1.02, sz = 0.2; c.links.forEach((m, i) => { const u = i / 11, lift = Math.sin(u * Math.PI) * 0.16; m.position.set(sx + (px - sx) * u + Math.sin(u * Math.PI) * 0.12, sy + (py - sy) * u + lift, sz + (pz - 0.12 - sz) * u); m.scale.setScalar(0.14); });
+      let px = 0.86 + hi * 0.6, py = 2.02 + hi - down * 1.35, pz = 0.42 + down * 0.35;
+      // the slap: it winds up high, brings the paw down on the back of the table, and draws it in again
+      const Q = G.SURPRISE.slap, k = round && round.prank && round.prank.kind === 'slap' ? round.prank.t : -1, up = k >= 0 && k < Q.wind ? Math.min(1, k / 0.25) : 0, want = k > Q.wind - 0.14 && k < Q.wind + 0.3 ? 1 : 0;
+      this.slam = G.clamp((this.slam || 0) + (want ? dt / 0.14 : -dt / 0.35), 0, 1); const m = this.slam * this.slam * (3 - 2 * this.slam), S = this.cat.root;
+      if (up || m) { const hx = (Q.x - S.position.x) / S.scale.x, hy = 0.42 / S.scale.y, hz = (Q.z - S.position.z) / S.scale.z; py += up * 0.55 * (1 - m); pz -= up * 0.15 * (1 - m); px += (hx - px) * m; py += (hy - py) * m + Math.sin(m * Math.PI) * 0.25; pz += (hz - pz) * m; }
+      c.paw.position.set(px, py, pz); c.paw.rotation.set(-0.35 + Math.max(down, m) * 1.2 - up * 0.5 * (1 - m), 0, -0.25 * (1 - Math.max(down, m))); c.paw.scale.set(0.3, 0.95, 0.95);
+      const sx = 0.46, sy = 1.02, sz = 0.2; c.links.forEach((m, i) => { const u = i / 11, lift = Math.sin(u * Math.PI) * (0.16 + 0.3 * this.slam); m.position.set(sx + (px - sx) * u + Math.sin(u * Math.PI) * 0.12, sy + (py - sy) * u + lift, sz + (pz - 0.12 - sz) * u); m.scale.setScalar(0.14); });
     }
 
     /* ---------- size and projection ---------- */
@@ -1517,6 +1573,8 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     swing(t) { tone('square', 90, 90, t, 0.05, 0.12); hiss(t, 0.8, 0.13, 420, 900, 2.5); tone('sawtooth', 62, 84, t, 0.8, 0.05); },
     knock(t, v) { if (t - lastKnock < 0.045) return; lastKnock = t; const k = Math.min(1, v / 6); tone('sine', 190 + Math.random() * 60, 70, t, 0.13, 0.12 + 0.5 * k); hiss(t, 0.05 + 0.05 * k, 0.12 + 0.35 * k, 1600, 500, 0.8); },
     hit(t) { tone('sine', 150, 45, t, 0.26, 0.9); hiss(t, 0.14, 0.6, 1200, 200, 0.7); },
+    slap(t) { tone('sine', 170, 40, t, 0.3, 0.95); hiss(t, 0.09, 0.8, 2600, 500, 0.6); for (let i = 0; i < 4; i++) hiss(t + 0.07 + i * 0.05, 0.03, 0.2, 3000, 1400, 2); },
+    hop(t) { tone('square', 520, 1180, t, 0.22, 0.08); tone('triangle', 780, 1560, t, 0.22, 0.14); tone('triangle', 1568, 1568, t + 0.66, 0.22, 0.2); tone('triangle', 2093, 2093, t + 0.74, 0.3, 0.16); },
     coin(t) { coin = t - coinAt < 0.5 ? Math.min(coin + 1, 14) : 0; coinAt = t; const m = 76 + [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33][coin]; tone('square', mtof(m), mtof(m), t, 0.07, 0.07); tone('triangle', mtof(m + 12), mtof(m + 12), t + 0.03, 0.12, 0.12); },
     perfect(t) { [76, 81, 88].forEach((m, i) => tone('triangle', mtof(m), mtof(m), t + i * 0.05, 0.25, 0.25)); },
     miss(t) { tone('triangle', 330, 180, t, 0.22, 0.25); tone('triangle', 240, 120, t + 0.16, 0.3, 0.25); },
@@ -1682,7 +1740,10 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     if (e === 'sim:hit') { A.play('hit'); buzz(18); }
     if (e === 'sim:ready') { $('tap').classList.remove('down'); if (live) hud(); }
     if (e === 'jack') { S.jack[S.level] = d; save(); if (d > view.jack) view.setJack(d); return; }   // after a win the new number appears with the new roll
-    if (e === 'reload' && d.value === 1000) view.setJack(round.jack);
+    if (e === 'crown') { if (round) view.setJack(round.jack); if (d.from && live) { A.play('hop'); buzz([20, 40, 20]); shout('Jackpot pindah!', '', 'cool slim', 1500, 5); } return; }
+    if (e === 'prank') { if (d === 'slap' && live) { A.play('meow'); shout('Oyen iseng!', '', 'cool slim', 1300, 5); } return; }
+    if (e === 'slap') { if (live) A.play('slap'); buzz([50, 30, 30]); view.sparks(d.x, d.y + 0.1, d.z, 34, 3.4); view.setMood('senang', 1.2); return; }
+    if (e === 'calm') { if (live) hud(); return; }
     if (e === 'reload' && live) A.play('reload');
     if (e === 'warn') { hud(); A.play('ui'); buzz([30, 60, 30]); shout(CHANGE[d] + '!', d === 'balik' ? 'Meja berputar ke arah sebaliknya' : d === 'cepat' ? 'Meja dan lengan makin cepat' : 'Meja jadi lebih santai', 'cool', 2000, 5); }
     if (e === 'steady' && live) hud();
@@ -1692,7 +1753,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     if (e === 'gain') {
       const p = d.piece.body.position; if (!gain) gain = { n: 0, x: 0, y: 0, z: 0, c: 0, t: 0.2 }; gain.n += d.amount; gain.x += p.x; gain.y += p.y; gain.z += p.z; gain.c++;
       A.play(d.piece.value >= 300 ? 'win' : 'coin'); buzz(20); view.beacon = d.piece.value >= 300 ? 2.6 : 1.3; view.setMood('senang', 1.4); view.tickets(p.x, -0.3, Math.max(p.z, 2.3), d.piece.value >= 300 ? 14 : 5, 3.6); hud();
-      if (d.piece.value === 300 || d.piece.value === 500) { view.party = 1.6; shout(fmt(d.piece.value) + '!', d.amount > d.piece.value ? 'Jadi ' + fmt(d.amount) + ' tiket' : 'Kena yang gede', 'gold', 1500, 3); }
+      if (d.piece.value >= 300 && !d.piece.crown) { view.party = 1.6; shout(fmt(d.piece.value) + '!', d.amount > d.piece.value ? 'Jadi ' + fmt(d.amount) + ' tiket' : 'Kena yang gede', 'gold', 1500, 3); }
     }
     if (e === 'jackpot') {
       const p = d.piece.body.position; A.play('jackpot'); buzz([80, 40, 80, 40, 200]); view.party = 4.5; view.beacon = 5; view.tickets(p.x, 0.2, 2.6, 70, 6.5); view.rain(110); view.setMood('senang', 4);
@@ -1703,7 +1764,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     if (e === 'settled') {
       bank(); hud(); const cut = d.broke ? 'beruntun putus' : '';
       if (d.rolls >= 2) shout('Gubrak!', d.rolls + ' gulungan, ' + fmt(d.won) + ' tiket', '', 1400, 2);
-      else if (!d.won && d.near) { A.play('miss'); view.setMood('kaget', 1); shout((d.near.value === 1000 ? 'Jackpot' : fmt(d.near.value)) + ' lolos!', (Math.abs(d.near.dt) < 0.06 ? 'Tipis banget, terhalang' : (d.near.dt > 0 ? 'Kecepetan ' : 'Telat ') + secs(d.near.dt)) + (cut && ', ' + cut), 'sad', 1700, 1); }
+      else if (!d.won && d.near) { A.play('miss'); view.setMood('kaget', 1); shout((d.near.crown ? 'Jackpot' : fmt(d.near.value)) + ' lolos!', (Math.abs(d.near.dt) < 0.06 ? 'Tipis banget, terhalang' : (d.near.dt > 0 ? 'Kecepetan ' : 'Telat ') + secs(d.near.dt)) + (cut && ', ' + cut), 'sad', 1700, 1); }
       else if (!d.won) { A.play('miss'); shout(d.touched ? 'Belum jatuh' : 'Kosong!', cut && 'Beruntun putus', 'sad', 1000, 1); }
     }
     if (e === 'end') finish(d);
@@ -1717,7 +1778,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       $('endhead').textContent = r.won >= 5000 ? 'Mesinnya kapok!' : r.won >= 2500 ? 'Panen tiket!' : 'Kredit habis';
       $('endwon').textContent = fmt(r.won);
       $('endbest').textContent = rec && old ? 'Rekor baru!' : old ? 'Rekormu ' + fmt(Math.max(old, r.won)) : '';
-      $('stats').textContent = ''; for (const [k, v] of [['Gulungan jatuh', r.rolls], ['500 dan jackpot', r.big], ['Ayunan terbaik', fmt(r.best)], ['Kena kaktus', r.cactus]]) { const w = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; w.append(a, b); $('stats').append(w); }
+      $('stats').textContent = ''; for (const [k, v] of [['Gulungan jatuh', r.rolls], ['500 ke atas', r.big], ['Ayunan terbaik', fmt(r.best)], ['Kena kaktus', r.cactus]]) { const w = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; w.append(a, b); $('stats').append(w); }
       const next = F.missing(S).sort((a, b) => a.cost - b.cost)[0];
       $('goal').textContent = !next ? 'Hadiah biasa sudah lengkap. Di Toko ada bintang, edisi emas dan upgrade.' : F.cost(S, next) <= S.tickets ? 'Tiketmu cukup untuk ' + next.name + '.' : 'Kurang ' + fmt(F.cost(S, next) - S.tickets) + ' tiket lagi untuk ' + next.name + '.';
       const n = S.level + 1, up = L[n - 1] && unlocked(n) && !bestOf(n);
@@ -1831,7 +1892,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   function legend() {
     const tint = G.models.POWER_TINT, L = [
       ['raksasa', tint.raksasa, 'Sapuan lebar: cakar lengan jadi jauh lebih lebar selama dua ayunan.'], ['pelan', tint.pelan, 'Meja pelan: meja melambat selama tiga ayunan.'], ['dobel', tint.dobel, 'Tiket dobel: semua tiket ×2 selama tiga ayunan.'], ['ayunan', tint.ayunan, 'Tambah dua kredit.'],
-      ['petasan', tint.petasan, 'Petasan: meledak di meja dan mendorong gulungan ke pinggir.'], ['gold', '#d96a00', 'Jackpot: gulungan bermahkota, cuma satu di meja. Isinya mulai 1.000 tiket dan naik tiap kamu mengayun, sampai kamu jatuhkan. Tiap meja punya jackpot sendiri, dan angkanya tersimpan.'], ['kaktus', '#2fae5b', 'Kaktus: kalau ikut jatuh ke lubangmu, hilang satu kredit.']];
+      ['petasan', tint.petasan, 'Petasan: meledak di meja dan mendorong gulungan ke pinggir.'], ['gold', '#d96a00', 'Jackpot: gulungan bermahkota, cuma satu di meja. Isinya mulai 1.000 tiket dan naik tiap kamu mengayun, sampai kamu jatuhkan. Tiap meja punya jackpot sendiri, dan angkanya tersimpan. Sesekali mahkotanya pindah ke gulungan lain, dan yang ditinggalkan kembali ke angkanya sendiri.'], ['cakar', '#ff9330', 'Oyen iseng: sesekali Oyen menepuk meja dan beberapa gulungan bergeser. Bisa untung, bisa rugi. Lenganmu menunggu sampai mejanya tenang.'], ['kaktus', '#2fae5b', 'Kaktus: kalau ikut jatuh ke lubangmu, hilang satu kredit.']];
     for (const [k, c, t] of L) {
       const dt = document.createElement('dt'), dd = document.createElement('dd'); let cv = iconCanvas(k, c, 88);
       if (k === 'gold') { const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff8e0'; g.beginPath(); g.moveTo(16, 66); g.lineTo(12, 28); g.lineTo(30, 44); g.lineTo(44, 18); g.lineTo(58, 44); g.lineTo(76, 28); g.lineTo(72, 66); g.fill(); }
