@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-version="d02d40ac482f">
+<html lang="id" data-version="fa4eb84f5f71">
 <head>
 <meta charset="utf-8">
 <title>Gubrak! Menara tiket Oyen</title>
@@ -147,7 +147,7 @@
         <button type="button" class="btn go" id="duelmake">Buat ruangan</button>
         <p class="or">atau masuk ke ruangan temanmu</p>
         <input id="duelcode" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="80" placeholder="Kode ruangan" aria-label="Kode ruangan">
-        <button type="button" class="btn go cool" id="dueljoin">Masuk</button>
+        <div class="row"><button type="button" class="btn go cool" id="dueljoin">Masuk</button><button type="button" class="btn go cool" id="duelscan">Scan QR</button></div>
       </div>
       <div id="duelinvite" hidden>
         <button type="button" class="btn go" id="invjoin">Masuk duel</button>
@@ -157,8 +157,14 @@
       <div id="duelroom" hidden>
         <p>Kode ruanganmu</p>
         <p id="duelshow"></p>
+        <canvas id="duelqr" role="img" aria-label="Kode QR undangan duel"></canvas>
+        <p id="duelqrsay">Temanmu bisa menekan Scan QR di layar Duel berdua.</p>
         <button type="button" class="btn go" id="duelshare">Bagikan ke teman</button>
         <button type="button" class="btn" id="duelcopy">Salin tautan</button>
+      </div>
+      <div id="scanbox" hidden>
+        <div id="scanview"><video id="scanvideo" playsinline muted autoplay disablepictureinpicture></video><i></i></div>
+        <button type="button" class="btn" id="scantype">Ketik kode saja</button>
       </div>
       <p id="duelnote" role="status"></p>
       <h3>Lima serangan</h3>

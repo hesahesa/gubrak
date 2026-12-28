@@ -1872,6 +1872,54 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
 })();
 
 ;
+/* The QR code of a duel's link, and the camera that reads one. Pictures from the camera are looked at in memory, one at a time, and thrown
+   away; nothing is saved or sent. Phones differ in what they can read by themselves (an iPhone's browsers: nothing), so all use vendor/qr.js. */
+(function () {
+  const G = globalThis.G;
+  G.qr = { // dark on white with the four empty modules around it that readers need
+    draw(canvas, text) {
+      const q = globalThis.qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(), px = 16, w = canvas.width = canvas.height = (n + 8) * px, g = canvas.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, w); g.fillStyle = '#0b1230';
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + 4) * px, (y + 4) * px, px, px);
+    },
+    read(d, w, h) { const r = globalThis.jsQR(d, w, h, { inversionAttempts: 'dontInvert' }); return r ? r.data : null; }
+  };
+  /* what of the picture is looked at, in turn: the whole square on screen, coarse and fine, and its middle for a code that is small or far */
+  const VIEWS = [[1, 420], [0.5, 420], [1, 620], [0.7, 560]];
+
+  function bright(d, w) { // a picture from a dark room or a pale screen: average the grain away and spread the greys over the whole range
+    const h = new Uint32Array(256), m = d.length; let n = 0; for (let i = 1; i < m; i += 28) { h[d[i]]++; n++; } let lo = 0, hi = 255; for (let k = h[0]; k < n * 0.01; k += h[++lo]); for (let k = h[255]; k < n * 0.01; k += h[--hi]); if (hi - lo > 140 || hi - lo < 8) return;
+    const t = new Uint8ClampedArray(256); for (let i = 0; i < 256; i++) t[i] = (i - lo) * 255 / (hi - lo); const a = new Uint16Array(m / 4); for (let y = 0, i = 0; y < w; y++) for (let x = 0; x < w; x++, i++) { const l = i - (x > 0), q = i + (x < w - 1); a[i] = d[l * 4 + 1] + d[i * 4 + 1] + d[q * 4 + 1]; }
+    for (let i = 0; i < a.length; i++) { const v = t[Math.round((a[i < w ? i : i - w] + a[i] + a[i + w < a.length ? i + w : i]) / 9)]; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; }
+  }
+
+  class Scan { // on(event, x): 'on' the picture runs, 'text' something was read, 'fail' with why: denied | none | busy | cannot
+    constructor(video, on) { this.video = video; this.on = on; this.state = 'new'; this.n = 0; }
+    async start() {
+      this.state = 'ask'; const m = globalThis.navigator && navigator.mediaDevices; if (!m || !m.getUserMedia) return this.fail('cannot'); let s;
+      try { s = await m.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }); }
+      catch (e) { const n = (e && e.name) || ''; return this.fail(n === 'NotAllowedError' || n === 'SecurityError' ? 'denied' : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'none' : n === 'NotSupportedError' || n === 'TypeError' ? 'cannot' : 'busy'); }
+      this.stream = s; if (this.state !== 'ask') return this.stop();          // closed while the phone was still asking
+      if (document.hidden) return this.fail('away'); const v = this.video; for (const t of s.getTracks()) t.onended = () => this.fail('busy');
+      this.state = 'on'; v.muted = true; v.playsInline = true; v.srcObject = s; try { const p = v.play(); if (p) p.catch(() => {}); } catch (e) { /* the picture starts by itself, or the wait below ends */ }
+      this.wait = 0; this.on('on'); this.look();
+    }
+    look() { // a little work, then a rest twice as long, so the picture stays smooth on a slow phone
+      if (this.state !== 'on') return; const v = this.video, t = performance.now();
+      if (v.readyState >= 2 && v.videoWidth) { this.wait = 0; const x = this.read(v); if (x) this.on('text', x); } else if (++this.wait > 80) return this.fail('busy');   // eight seconds without a picture
+      if (this.state === 'on') setTimeout(() => this.look(), Math.max(100, Math.min(400, 2 * (performance.now() - t))));
+    }
+    read(v) {
+      const [part, most] = VIEWS[this.n++ % VIEWS.length], side = Math.min(v.videoWidth, v.videoHeight) * part, w = Math.round(Math.min(most, side)), c = this.canvas = this.canvas || document.createElement('canvas'); if (c.width !== w) c.width = c.height = w;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, w, w); const d = g.getImageData(0, 0, w, w).data; bright(d, w); return G.qr.read(d, w, w);
+    }
+    get live() { return this.state === 'on'; }
+    fail(why) { if (this.state === 'off') return; this.stop(); this.on('fail', why); }
+    stop() { this.state = 'off'; if (this.stream) for (const t of this.stream.getTracks()) { t.onended = null; t.stop(); } this.stream = null; if (this.video.srcObject) this.video.srcObject = null; if (this.canvas) { this.canvas.width = this.canvas.height = 0; this.canvas = null; } }
+  }
+  G.Scan = Scan;
+})();
+
+;
 /* Screens, saving, input and the frame loop. */
 (function () {
   const G = globalThis.G, T = G && G.T, $ = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)];
@@ -1908,7 +1956,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
 
   /* ---------- screens ---------- */
   function show(name) {
-    screen = name; app.dataset.screen = name;
+    screen = name; app.dataset.screen = name; if (name !== 'duel') scanOff();
     for (const id of ['title', 'help', 'shop', 'paused', 'end', 'wipe', 'move', 'moveyes', 'starask', 'arcade', 'duel', 'duelquit', 'duelend']) $(id).hidden = id !== name;
     if (name !== 'play') { armed = null; }
     bankText();
@@ -2066,10 +2114,10 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   const label = (id, t) => { $(id).textContent = t; $(id).className = t.length > 7 ? 'long' : ''; }, setup = () => Object.assign({}, G.testDuel, { name: myName() });
   const WHY = { net: 'Tidak tersambung. Cek internetmu, lalu coba lagi.', server: 'Server duelnya lagi tidak bisa dipakai. Coba lagi nanti.', denied: 'Server duelnya menolak. Coba lagi nanti.', code: 'Kodenya 6 huruf atau angka. Cek lagi, ya.', none: 'Ruangan itu tidak ada. Cek lagi kodenya.', full: 'Ruangan itu sudah terisi dua orang.', closed: 'Ruangan itu sudah ditutup. Minta kode baru ke temanmu.', left: 'Temanmu keluar sebelum mulai. Buat ruangan baru, ya.', old: 'Ruangannya sudah kedaluwarsa. Buat yang baru, ya.', older: 'Game temanmu masih versi lama. Minta dia buka gamenya saat online, tekan "Versi baru siap. Muat ulang", lalu buat ruangan baru.', newer: 'Game kamu masih versi lama. Tutup lalu buka lagi saat online, tekan "Versi baru siap. Muat ulang", lalu coba lagi.', gone: '' };
   const note = (t, bad) => { $('duelnote').textContent = t; $('duelnote').className = bad ? 'bad' : ''; }, keep = d => { try { if (d) sessionStorage.setItem(KEEP, JSON.stringify(d)); else sessionStorage.removeItem(KEEP); } catch (e) { /* then a thrown away page loses its room */ } };
-  function lobby(room) { $('duelwho').hidden = $('duelmenu').hidden = !!room; $('duelroom').hidden = !room; $('duelinvite').hidden = $('invhead').hidden = $('invcode').hidden = true; say(''); $('duelback').textContent = room ? 'Batal' : 'Tutup'; if (room) { $('duelshow').textContent = duel.code; $('duelshare').hidden = !navigator.share; $('duelcopy').textContent = 'Salin tautan'; } }
+  function lobby(room) { scanOff(); $('duelsay').hidden = !!room; $('duelwho').hidden = $('duelmenu').hidden = !!room; $('duelroom').hidden = !room; $('duelinvite').hidden = $('invhead').hidden = $('invcode').hidden = true; say(''); $('duelback').textContent = room ? 'Batal' : 'Tutup'; if (room) { $('duelshow').textContent = duel.code; G.qr.draw($('duelqr'), link()); $('duelshare').hidden = !navigator.share; $('duelcopy').textContent = 'Salin tautan'; } }
   function openDuel() { A.play('ui'); dropDuel(); invite = null; show('duel'); lobby(false); note(''); foeName = ''; $('duelname').value = myName(); $('duelcode').value = ''; for (const id of BTNS) $(id).disabled = false; }
   /* whoever comes through a friend's link sees an invitation instead of the menu: who asks, a place for a name, and one button */
-  const BTNS = ['duelmake', 'dueljoin', 'invjoin', 'invmake', 'invown'], SAY = 'Dua HP, meja masing-masing, 2 menit. Tiket terbanyak menang.', OWN = 'gubrak.ruang'; let invite = null;   // { code, name, why: as in WHY once we know more, own: we made this room ourselves }
+  const BTNS = ['duelmake', 'dueljoin', 'duelscan', 'invjoin', 'invmake', 'invown'], SAY = 'Dua HP, meja masing-masing, 2 menit. Tiket terbanyak menang.', OWN = 'gubrak.ruang'; let invite = null;   // { code, name, why: as in WHY once we know more, own: we made this room ourselves }
   const say = (t, bad) => { $('duelsay').textContent = t || SAY; $('duelsay').className = 'big2' + (bad ? ' bad' : ''); };
   const DEAD = { code: 'Kode di tautannya salah atau terpotong.', none: 'Ruangan di tautan ini tidak ada.', full: 'Ruangannya sudah terisi dua orang.', closed: 'Ruangannya sudah ditutup.', old: 'Undangannya sudah lewat 20 menit.' };
   function openInvite(code) { openDuel(); let own = ''; try { own = localStorage.getItem(OWN); } catch (e) { /* then it looks like any other */ } invite = { code, name: '', why: G.Duel.right(code) ? '' : 'code', own: own === code }; invited(); lookIn(); }
@@ -2085,7 +2133,18 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   const refused = why => note(why === 'net' ? 'Tidak tersambung. Cek internetmu, lalu tekan Masuk duel.' : why === 'server' || why === 'denied' || why === 'newer' ? WHY[why] : '', true);
   function dropDuel() { if (duel) { duel.leave(); duel = null; } keep(null); count = 0; delete app.dataset.duel; }
   function ask(how, d) { if (how !== 'back') keepName(); A.start(); A.play('ui'); if (duel) duel.leave(); for (const id of BTNS) $(id).disabled = true; if (how !== 'join') invite = null; note(how === 'make' ? 'Membuat ruangan…' : 'Menyambung…'); const mine = duel = new G.Duel((e, x) => { if (duel === mine) tell(e, x); }, setup()); duel[how](d); }
-  const link = () => location.href.split('#')[0].replace(/[?].*$/, '').replace(/index\.html$/, '') + LINK + duel.code;
+  const base = () => location.href.split('#')[0].replace(/[?].*$/, '').replace(/index\.html$/, '') + LINK, link = () => base() + duel.code;
+  /* the camera, for the QR code in a friend's waiting room. Only a link to a duel in this very game counts; whatever else is read is neither shown nor opened */
+  let scan = null, odd = 0; const CAM = { denied: 'Kameranya belum diizinkan. Izinkan kamera untuk game ini di pengaturan HP atau browser, lalu tekan Scan QR lagi. Kodenya juga bisa diketik.', none: 'Tidak ada kamera yang bisa dipakai di sini. Ketik kodenya saja, ya.', busy: 'Kameranya tidak bisa dibuka. Tutup aplikasi lain yang memakainya, lalu tekan Scan QR lagi.', cannot: 'Browser ini tidak bisa membuka kamera. Buka gamenya di Chrome atau Safari, atau ketik kodenya.', away: 'Kameranya sudah dimatikan. Tekan Scan QR untuk membukanya lagi.' };
+  function scanOff() { if (scan) { scan.stop(); scan = null; } if ($('scanbox')) $('scanbox').hidden = true; }
+  function openScan() {
+    if (duel || scan) return; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); keepName(); A.start(); A.play('ui'); lobby(false); for (const id of ['duelsay', 'duelwho', 'duelmenu']) $(id).hidden = true; $('scanbox').hidden = false; $('duelback').textContent = 'Batal'; note('Izinkan kamera kalau HP-mu bertanya.'); $('duel').querySelector('.body').scrollTop = 0;
+    const mine = scan = new G.Scan($('scanvideo'), (e, x) => {
+      if (scan !== mine) return; if (e === 'on') note('Arahkan ke kode QR di HP temanmu.');
+      if (e === 'fail') { lobby(false); note(CAM[x], x !== 'away'); { const n = $('duelnote'); if (n.scrollIntoView) n.scrollIntoView({ block: 'nearest' }); } if (x !== 'away') A.play('miss'); }
+      if (e === 'text') { const c = x.startsWith(base()) ? x.slice(base().length) : ''; if (G.Duel.right(c)) { buzz(40); openInvite(c); } else if (Date.now() - odd > 2500) { odd = Date.now(); note('Itu bukan undangan duel Gubrak! Arahkan ke kode QR di ruang tunggu temanmu.', true); A.play('miss'); } }
+    }); mine.start();
+  }
   function copyLink() { const t = link(), say = ok => { if (duel) { $('duelcopy').textContent = ok ? 'Tautan tersalin' : 'Salin tautan'; if (!ok) note('Kirim saja kodenya ke temanmu.'); } }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => say(true), () => say(false)); else say(false); }
   function shareLink() { A.play('ui'); navigator.share({ title: 'Gubrak!', text: 'Ayo duel di Gubrak! Kode ruangannya ' + duel.code + '.', url: link() }).catch(e => { if (e && e.name !== 'AbortError') copyLink(); }); }
   /* attacks: the button at the lower right sends the oldest stored one, or blocks with it during the second of warning */
@@ -2366,14 +2425,14 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     addEventListener('storage', e => { if (e.key !== KEY && e.key !== ERA) return; if (eraNow() > (S.era || 0)) stale = true; else if (S.era && e.key === KEY) { try { if (((JSON.parse(e.newValue) || {}).era || 0) < S.era) save(); } catch (x) { save(); } } }); // an old page still open wrote old data back: put ours back
     $('pause').onclick = pause; $('resume').onclick = resume; $('quit').onclick = leave; $('again').onclick = refill; $('home').onclick = leave;
     if (duels) {
-      $('duelgo').hidden = false; $('duelgo').onclick = () => { A.start(); openDuel(); }; $('duelmake').onclick = () => ask('make'); $('dueljoin').onclick = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); ask('join', $('duelcode').value); }; $('invjoin').onclick = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (invite) ask('join', invite.code); }; $('invmake').onclick = $('invown').onclick = () => ask('make'); addEventListener('online', lookIn); $('duelname').addEventListener('change', keepName); $('duelname').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('duelname').blur(); } }); $('duelcode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('dueljoin').click(); } });
-      $('duelback').onclick = () => { A.play('ui'); if (duel) { openDuel(); return; } invite = null; show('title'); }; $('duelshare').onclick = shareLink; $('duelcopy').onclick = () => { A.play('ui'); copyLink(); };
+      $('duelgo').hidden = false; $('duelgo').onclick = () => { A.start(); openDuel(); }; $('duelmake').onclick = () => ask('make'); $('dueljoin').onclick = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); ask('join', $('duelcode').value); }; $('invjoin').onclick = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (invite) ask('join', invite.code); }; $('invmake').onclick = $('invown').onclick = () => ask('make'); addEventListener('online', lookIn); $('duelscan').onclick = openScan; $('scantype').onclick = () => $('duelback').click(); $('duelname').addEventListener('change', keepName); $('duelname').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('duelname').blur(); } }); $('duelcode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('dueljoin').click(); } });
+      $('duelback').onclick = () => { A.play('ui'); if (duel) { openDuel(); return; } if (scan) { lobby(false); note(''); return; } invite = null; show('title'); }; $('duelshare').onclick = shareLink; $('duelcopy').onclick = () => { A.play('ui'); copyLink(); };
       $('duelstay').onclick = () => { A.play('ui'); show('play'); }; $('duelleave').onclick = () => { bank(); homeDuel(); }; $('duelmore').onclick = more; $('atk').addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); e.stopPropagation(); atk(); }); $('atk').addEventListener('click', e => { if (e.detail === 0) atk(); }); $('def').addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); e.stopPropagation(); block(); }); $('def').addEventListener('click', e => { if (e.detail === 0) block(); });
       for (const [k, t] of [['t', 'Oyen menepuk meja lawan 3 kali berturut-turut.'], ['k', 'Ada di meja lawan selama 5 ayunan. Kalau masuk lubang, cakarnya macet 5 detik.'], ['n', 'Meja lawan berputar 2× lebih cepat selama 3 ayunan.'], ['m', 'Mahkota lawan pindah ke mejamu selama 7 detik, lalu balik.'], ['g', 'Semua yang ada di meja lawan jadi gulungan hitam yang sama selama 7 detik.']]) { const dt = el('dt'), dd = el('dd', '', ' ' + t); dt.append(iconCanvas(k, KIND(k).tint, 92)); dd.prepend(el('b', '', KIND(k).name)); $('duelkinds').append(dt, dd); } $('duelhome').onclick = () => homeDuel();
       addEventListener('hashchange', hashDuel); hashDuel();
       const was = waiting(); if (was && screen === 'title') { openDuel(); ask('back', was); }
     }
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); save(); A.pause(true); } else { A.pause(false); if (duel) duel.wake(); else lookIn(); last = performance.now(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (scan && scan.live) scan.fail('away'); pause(); save(); A.pause(true); } else { A.pause(false); if (duel) duel.wake(); else lookIn(); last = performance.now(); } });
     if (globalThis.ResizeObserver) { const ro = new ResizeObserver(fit); ro.observe(app); } else addEventListener('resize', fit);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => view.paintSign());
     setText(); last = performance.now(); requestAnimationFrame(frame);
