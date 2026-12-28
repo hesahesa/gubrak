@@ -1709,7 +1709,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
 ;
 /* Two phones, one duel. Each phone plays its own table and sends only its score; nothing here draws, and nothing here touches the
    network until a room is made or joined. The rooms live in a Firebase Realtime Database, reached with plain fetch and EventSource:
-     duel/CODE = { made, seed, p1: P, p2: P }      P = { j joined, t last sign of life, r ready, s score, d done, x left, w "the other one was gone", a }
+     duel/CODE = { made, seed, p1: P, p2: P }      P = { j joined, t last sign of life, r ready, s score, d done, x left, m a name (up to 10 letters, only if one was given), w "the other one was gone", a }
      a = { n how many attacks this player has sent, k eight letters }      see `word` below; rules and phones of the first version know nothing of it
      key/CODE/p1|p2 = { k secret, t }              nobody can read this; it is what keeps one player out of the other one's half
    All moments are the database's own clock. duel/rules.json holds the rules that go with this file. */
@@ -1725,11 +1725,13 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   class Duel {
     constructor(on, opts) {
       this.on = on; const D = this.set = Object.assign({}, G.DUEL, opts); this.url = D.url.replace(/\/+$/, ''); this.get = D.fetch || ((u, o) => fetch(u, o)); this.t = D.time || (() => Date.now()); this.ES = D.EventSource || globalThis.EventSource;
-      this.state = 'new'; this.room = null; this.code = ''; this.n = ''; this.key = ''; this.me = { s: 0 }; this.offset = 0; this.rtt = Infinity; this.echo = this.ack = this.sent = this.opened = this.tried = 0; this.busy = false; this.no = 0; this.start = 0;
+      this.name = Duel.tidy(D.name); this.state = 'new'; this.room = null; this.code = ''; this.n = ''; this.key = ''; this.me = { s: 0 }; this.offset = 0; this.rtt = Infinity; this.echo = this.ack = this.sent = this.opened = this.tried = 0; this.busy = false; this.no = 0; this.start = 0;
       this.shots = 0; this.kind = 'a'; this.swings = 0; this.got = 0; this.end = 'a'; this.pot = G.JACKPOT; this.flying = false; this.inc = null;
     }
     static clean(t) { // whatever was typed or pasted: a code, or a whole link that holds one
       t = String(t || ''); const m = /#duel=([A-Za-z0-9]+)/.exec(t); return (m ? m[1] : t).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+    static tidy(t) { // a name as it may be sent and shown: plain letters on one line, at most 10. What comes from the other phone goes through here too
+      t = (typeof t === 'string' ? t : '').slice(0, 200).normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0]/gu, '').replace(/\p{M}{3,}/gu, '').replace(/\s+/g, ' ').trim(); let o = ''; for (const c of t) { if (o.length + c.length > 10) break; o += c; } return o.trim(); }
     static right(c) { return /^[A-HJ-NP-Z2-9]{6}$/.test(c); }
 
     /* ---------- the clock both phones share ---------- */
@@ -1751,7 +1753,8 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
         const text = await r.text(); let d = null; try { d = text ? JSON.parse(text) : null; } catch (e) { return [r.ok ? 0 : r.status, null]; } return [r.status, d];
       } catch (e) { return [0, null]; } finally { clearTimeout(t); }
     }
-    write(half, more) { return this.call('/', 'PATCH', Object.assign({ ['duel/' + this.code + '/' + this.n]: half, ['key/' + this.code + '/' + this.n]: { k: this.key, t: NOW } }, more)); }
+    get foeName() { return this.foe ? Duel.tidy(this.foe.m) : ''; }
+    write(half, more) { const m = (this.mine && this.mine.m) || this.name; if (m) half.m = m; return this.call('/', 'PATCH', Object.assign({ ['duel/' + this.code + '/' + this.n]: half, ['key/' + this.code + '/' + this.n]: { k: this.key, t: NOW } }, more)); }
     static why(s) { return s === 0 ? 'net' : s === 401 || s === 403 ? 'denied' : 'server'; }
 
     async make(fixed) {
@@ -2050,12 +2053,17 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   /* ---------- a duel: two phones, a table each ---------- */
   const KEEP = 'gubrak.duel', LINK = '#duel=', duels = !!(G.DUEL.url && document.documentElement.dataset.version && globalThis.fetch && globalThis.EventSource && globalThis.crypto && crypto.getRandomValues);   // only in the installable version, once it has an address
   let duel = null, count = 0, clockT = '', got = 0;
+  /* names: ours stays on this phone, apart from the save; the other one's comes from their phone, so it is cleaned (G.Duel.tidy) and only ever put in as text */
+  const NAME = 'gubrak.nama', who = other => foeName || other; let foeName = '';
+  const myName = () => { try { return G.Duel.tidy(localStorage.getItem(NAME)); } catch (e) { return G.Duel.tidy($('duelname').value); } };
+  function keepName() { const n = G.Duel.tidy($('duelname').value); try { if (n) localStorage.setItem(NAME, n); else localStorage.removeItem(NAME); } catch (e) { /* then only for now */ } $('duelname').value = n; }
+  const label = (id, t) => { $(id).textContent = t; $(id).className = t.length > 7 ? 'long' : ''; }, setup = () => Object.assign({}, G.testDuel, { name: myName() });
   const WHY = { net: 'Tidak tersambung. Cek internetmu, lalu coba lagi.', server: 'Server duelnya lagi tidak bisa dipakai. Coba lagi nanti.', denied: 'Server duelnya menolak. Coba lagi nanti.', code: 'Kodenya 6 huruf atau angka. Cek lagi, ya.', none: 'Ruangan itu tidak ada. Cek lagi kodenya.', full: 'Ruangan itu sudah terisi dua orang.', closed: 'Ruangan itu sudah ditutup. Minta kode baru ke temanmu.', left: 'Temanmu keluar sebelum mulai. Buat ruangan baru, ya.', old: 'Ruangannya sudah kedaluwarsa. Buat yang baru, ya.', older: 'Game temanmu masih versi lama. Minta dia buka gamenya saat online, tekan "Versi baru siap. Muat ulang", lalu buat ruangan baru.', newer: 'Game kamu masih versi lama. Tutup lalu buka lagi saat online, tekan "Versi baru siap. Muat ulang", lalu coba lagi.', gone: '' };
   const note = (t, bad) => { $('duelnote').textContent = t; $('duelnote').className = bad ? 'bad' : ''; }, keep = d => { try { if (d) sessionStorage.setItem(KEEP, JSON.stringify(d)); else sessionStorage.removeItem(KEEP); } catch (e) { /* then a thrown away page loses its room */ } };
   function lobby(room) { $('duelmenu').hidden = !!room; $('duelroom').hidden = !room; $('duelback').textContent = room ? 'Batal' : 'Tutup'; if (room) { $('duelshow').textContent = duel.code; $('duelshare').hidden = !navigator.share; $('duelcopy').textContent = 'Salin tautan'; } }
-  function openDuel(text) { A.play('ui'); dropDuel(); show('duel'); lobby(false); note(''); $('duelcode').value = ''; for (const id of ['duelmake', 'dueljoin']) $(id).disabled = false; if (text) { $('duelcode').value = text; note('Tekan Masuk untuk ikut duel temanmu.'); } }
+  function openDuel(text) { A.play('ui'); dropDuel(); show('duel'); lobby(false); note(''); foeName = ''; $('duelname').value = myName(); $('duelcode').value = ''; for (const id of ['duelmake', 'dueljoin']) $(id).disabled = false; if (text) { $('duelcode').value = text; note('Isi namamu kalau mau, lalu tekan Masuk.'); } }
   function dropDuel() { if (duel) { duel.leave(); duel = null; } keep(null); count = 0; delete app.dataset.duel; }
-  function ask(how, d) { A.start(); A.play('ui'); if (duel) duel.leave(); for (const id of ['duelmake', 'dueljoin']) $(id).disabled = true; note(how === 'make' ? 'Membuat ruangan…' : 'Menyambung…'); const mine = duel = new G.Duel((e, x) => { if (duel === mine) tell(e, x); }, G.testDuel); duel[how](d); }
+  function ask(how, d) { if (how !== 'back') keepName(); A.start(); A.play('ui'); if (duel) duel.leave(); for (const id of ['duelmake', 'dueljoin']) $(id).disabled = true; note(how === 'make' ? 'Membuat ruangan…' : 'Menyambung…'); const mine = duel = new G.Duel((e, x) => { if (duel === mine) tell(e, x); }, setup()); duel[how](d); }
   const link = () => location.href.split('#')[0].replace(/[?].*$/, '').replace(/index\.html$/, '') + LINK + duel.code;
   function copyLink() { const t = link(), say = ok => { if (duel) { $('duelcopy').textContent = ok ? 'Tautan tersalin' : 'Salin tautan'; if (!ok) note('Kirim saja kodenya ke temanmu.'); } }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => say(true), () => say(false)); else say(false); }
   function shareLink() { A.play('ui'); navigator.share({ title: 'Gubrak!', text: 'Ayo duel di Gubrak! Kode ruangannya ' + duel.code + '.', url: link() }).catch(e => { if (e && e.name !== 'AbortError') copyLink(); }); }
@@ -2069,17 +2077,18 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   }
   const may = () => screen === 'play' && round.duel && duel && !round.hold && round.store.length;
   function block() { if (!may() || !duel.inc) return; A.start(); round.store.shift(); duel.strike(true); attack(); }        // pressed together with the other one, each takes its own from the store, as long as there is one
-  function atk() { if (!may() || !duel.armed) return; A.start(); const k = round.store.shift(); duel.fire(k); A.play('swing'); buzz(30); shout(KIND(k).name + '!', 'Dikirim ke meja lawan', 'cool slim', 1100, 5); attack(); }
+  function atk() { if (!may() || !duel.armed) return; A.start(); const k = round.store.shift(); duel.fire(k); A.play('swing'); buzz(30); shout(KIND(k).name + '!', 'Dikirim ke meja ' + who('lawan'), 'cool slim', 1100, 5); attack(); }
   function tell(e, x) { // what the connection says
+    if (duel && duel.foe) foeName = duel.foeName;
     if (e === 'swings') { round.foeSwings = x; round.pot(); return; }
     if (e === 'warn') { A.play('hop'); buzz([60, 40, 60]); shout('Awas, ' + KIND(x).name.replace(/^./, c => c.toLowerCase()) + '!', round.store.length ? 'Tekan perisai!' : 'Simpananmu kosong', 'sad', 1000, 8); attack(); return; }
     if (e === 'hit') { round.struck(x); duel.swung(round.used, round.jack); A.play(x === 't' ? 'meow' : 'ouch'); buzz([40, 30, 80]); view.setMood(x === 'g' ? 'kaget' : 'senang', 1); shout(KIND(x).name + '!', { t: 'Tiga kali berturut-turut', k: 'Jangan sampai masuk lubang, 5 ayunan', n: 'Meja 2× lebih cepat selama 3 ayunan', m: 'Mahkotamu balik dalam 7 detik', g: 'Semuanya hitam selama 7 detik' }[x] || '', 'sad', 1500, 8); attack(); hud(); return; }
     if (e === 'blocked') { A.play('power'); buzz(40); shout('Ditangkis!', '', 'gold', 1000, 8); attack(); return; }
     if (e === 'whistle') { attack(); return; }
-    if (e === 'landed') { const got = !x.blocked && x.kind === 'm' && round.loot(x.pot); A.play(x.blocked ? 'miss' : 'win'); shout(x.blocked ? 'Ditangkis lawan' : got ? 'Mahkota lawan di mejamu!' : 'Kena!', x.blocked ? '' : got ? 'Isinya ' + fmt(x.pot) + ', balik dalam 7 detik' : KIND(x.kind).name + ' mendarat di meja lawan', x.blocked ? 'sad' : 'cool slim', got ? 1700 : 1200, 6); attack(); hud(); return; }
+    if (e === 'landed') { const got = !x.blocked && x.kind === 'm' && round.loot(x.pot); A.play(x.blocked ? 'miss' : 'win'); shout(x.blocked ? 'Ditangkis ' + who('lawan') : got ? 'Mahkota ' + who('lawan') + ' di mejamu!' : 'Kena!', x.blocked ? '' : got ? 'Isinya ' + fmt(x.pot) + ', balik dalam 7 detik' : KIND(x.kind).name + ' mendarat di meja ' + who('lawan'), x.blocked ? 'sad' : 'cool slim', got ? 1700 : 1200, 6); attack(); hud(); return; }
     if (rematch && e !== 'count' && e !== 'go' && e !== 'foe' && e !== 'time' && e !== 'over') { again(e, x); return; }
     if (e === 'room') { lobby(duel.n === 'p1'); if (duel.n === 'p1') { keep({ code: duel.code, n: duel.n, key: duel.key }); note('Nunggu temanmu masuk. Kamu boleh pindah ke aplikasi lain untuk mengirim kodenya.'); } else note('Sudah masuk. Nunggu temanmu balik ke gamenya…'); }
-    if (e === 'met' && duel.n === 'p1') { note('Temanmu sudah masuk!'); buzz(40); }
+    if (e === 'met') { if (duel.n === 'p1') { note(who('Temanmu') + ' sudah masuk!'); buzz(40); } else if (foeName) note('Sudah masuk. Nunggu ' + foeName + ' balik ke gamenya…'); }
     if (e === 'fail') { duel = null; keep(null); for (const id of ['duelmake', 'dueljoin']) $(id).disabled = false; if (screen === 'duel') { lobby(false); note(WHY[x] || '', true); if (x !== 'gone') A.play('miss'); } }
     if (e === 'count') { keep(null); rematch = false; startDuel(x); }
     if (e === 'go') { round.hold = false; round.ready(); hud(); attack(); A.play('grow'); buzz(60); shout('Mulai!', '', 'gold', 900, 6); }
@@ -2096,7 +2105,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   function clock() { const s = G.clamp(Math.ceil(duel ? duel.left / 1000 : 0), 0, G.DUEL.secs), t = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (t !== clockT) { clockT = t; $('left').textContent = t; $('leftbox').classList.toggle('last', s <= 10); if (duel && duel.state === 'play' && s <= 5 && s > 0) A.play('ui'); } }
   let rivalT = '';
   function rival(bump) { // the other one's tickets, or who has lost the connection
-    if (!duel || !duel.start) return; const f = duel.foe || { s: 0 }, me = duel.cut > 3500, foe = !f.d && duel.hears && duel.quiet > 4500, t = me ? 'Koneksimu putus, nyambung lagi…' : foe ? 'Lawan putus, nunggu ' + Math.max(0, Math.ceil((G.DUEL.gone - duel.quiet) / 1000)) + ' detik' : 'Lawan';
+    if (!duel || !duel.start) return; const f = duel.foe || { s: 0 }, me = duel.cut > 3500, foe = !f.d && duel.hears && duel.quiet > 4500, t = me ? 'Koneksimu putus, nyambung lagi…' : foe ? who('Lawan') + ' putus, nunggu ' + Math.max(0, Math.ceil((G.DUEL.gone - duel.quiet) / 1000)) + ' detik' : who('Lawan');
     if (t + f.s !== rivalT) { rivalT = t + f.s; $('rivalname').textContent = t; $('rivalwon').textContent = me || foe ? '' : fmt(f.s); $('rival').className = 'game' + (me || foe ? ' off' : ''); if (bump && f.s) { A.play('hop'); } }
   }
   function duelFrame() { // while the table is on screen
@@ -2105,22 +2114,22 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   }
   function endDuel(x) {
     bank(); got = round.won; round.hold = true; round.blind = 0; live = false; past = duel; duel = null; const w = x.won; const mine = round;
-    $('duelhead').textContent = w > 0 ? 'Kamu menang!' : w < 0 ? 'Lawan menang' : 'Seri!'; $('duelmine').textContent = fmt(Math.max(x.mine, got)); $('dueltheirs').textContent = fmt(x.theirs);
-    $('duelwhy').textContent = x.why === 'left' ? 'Lawanmu keluar dari duel.' : x.why === 'gone' ? 'Koneksi lawanmu putus lebih dari 15 detik.' : x.why === 'lost' ? 'Koneksimu putus lebih dari 15 detik.' : '';
+    $('duelhead').textContent = w > 0 ? 'Kamu menang!' : w < 0 ? who('Lawan') + ' menang' : 'Seri!'; { const me = myName(); label('duelme', me && me !== foeName ? me : 'Kamu'); label('duelthem', who('Lawan')); } $('duelmine').textContent = fmt(Math.max(x.mine, got)); $('dueltheirs').textContent = fmt(x.theirs);
+    $('duelwhy').textContent = x.why === 'left' ? who('Lawanmu') + ' keluar dari duel.' : x.why === 'gone' ? 'Koneksi ' + who('lawanmu') + ' putus lebih dari 15 detik.' : x.why === 'lost' ? 'Koneksimu putus lebih dari 15 detik.' : '';
     $('duelgot').textContent = got ? '+' + fmt(got) + ' tiket masuk simpananmu.' : '';
     $('duelwait').textContent = ''; $('duelmore').disabled = false; $('duelmore').textContent = x.why === 'left' ? 'Duel dengan yang lain' : 'Main lagi'; if (x.why === 'left') past = null; clearInterval(watch); let tries = 0; watch = setInterval(() => { if (!past || screen !== 'duelend' && screen !== 'play' && screen !== 'duelquit' || ++tries > 120) { clearInterval(watch); return; } if (screen === 'duelend' && !document.hidden) peek(); }, 2500);
     setTimeout(() => { if (round !== mine || (screen !== 'play' && screen !== 'duelquit')) return; show('duelend'); A.play(w > 0 ? 'win' : 'end'); view.setMood(w < 0 ? 'kaget' : 'senang', 3); if (w > 0) { view.rain(90); view.party = 3; } $('duelmore').focus({ preventScroll: true }); }, x.why === 'done' ? 900 : 300);
   }
   /* once more with the same one: both press, and the next room's code follows from this one */
   let past = null, rematch = false, watch = 0; const waitNote = t => { $('duelwait').textContent = t; };
-  async function peek() { const p = past, r = await p.look(); if (p !== past || screen !== 'duelend') return; if (r.gone) noMore('Lawanmu sudah keluar.'); else if (r.wants && !rematch) waitNote('Lawanmu mau main lagi. Tekan Main lagi.'); }
+  async function peek() { const p = past, r = await p.look(); if (p !== past || screen !== 'duelend') return; if (r.gone) noMore(who('Lawanmu') + ' sudah keluar.'); else if (r.wants && !rematch) waitNote(who('Lawanmu') + ' mau main lagi. Tekan Main lagi.'); }
   function noMore(t) { if (rematch) { rematch = false; if (duel) duel.leave(); duel = null; } past = null; clearInterval(watch); waitNote(t); $('duelmore').textContent = 'Duel dengan yang lain'; $('duelmore').disabled = false; }
   function more() {
-    if (!past) { homeDuel(true); return; } if (rematch) return; A.start(); A.play('ui'); rematch = true; $('duelmore').disabled = true; waitNote('Menyambung…'); const mine = duel = new G.Duel((e, x) => { if (duel === mine) tell(e, x); }, G.testDuel); duel.make(past.next);
+    if (!past) { homeDuel(true); return; } if (rematch) return; A.start(); A.play('ui'); rematch = true; $('duelmore').disabled = true; waitNote('Menyambung…'); const mine = duel = new G.Duel((e, x) => { if (duel === mine) tell(e, x); }, setup()); duel.make(past.next);
   }
   function again(e, x) {
-    if (e === 'room') waitNote('Nunggu lawanmu menekan Main lagi…'); if (e === 'met') waitNote('Lawanmu siap!');
-    if (e === 'fail') { duel = null; rematch = false; if (x === 'closed' || x === 'left' || x === 'full' || x === 'old' || x === 'none') noMore('Lawanmu sudah keluar.'); else { waitNote(WHY[x] || ''); $('duelmore').disabled = false; A.play('miss'); } }
+    if (e === 'room') waitNote('Nunggu ' + who('lawanmu') + ' menekan Main lagi…'); if (e === 'met') waitNote(who('Lawanmu') + ' siap!');
+    if (e === 'fail') { duel = null; rematch = false; if (x === 'closed' || x === 'left' || x === 'full' || x === 'old' || x === 'none') noMore(who('Lawanmu') + ' sudah keluar.'); else { waitNote(WHY[x] || ''); $('duelmore').disabled = false; A.play('miss'); } }
   }
   function homeDuel(again) { clearInterval(watch); if (past) past.bye(); past = null; rematch = false; dropDuel(); $('leftwhat').textContent = 'kredit tersisa'; live = false; checkLevel(); newRound(true); show('title'); tables(); if (again) openDuel(); }
   function hashDuel() { if (!duels || !location.hash.startsWith(LINK)) return; const c = G.Duel.clean(location.hash); try { history.replaceState(null, '', location.href.split('#')[0]); } catch (e) { /* stays in the address */ } if (screen === 'play' || screen === 'paused' || screen === 'duelquit' || (duel && duel.live)) return; openDuel(c); }
@@ -2251,6 +2260,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
   }
   function wipe() {
     if (screen !== 'wipe' || askT > 0) return;
+    try { localStorage.removeItem(NAME); } catch (e) { /* nothing is stored here anyway */ }
     replaceAll(whole({}), 'Semua data sudah dihapus.');
   }
 
@@ -2298,7 +2308,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     if (shoutT > 0 && (shoutT -= dt) <= 0) { $('shout').textContent = ''; shoutRank = 0; }
     if (screen === 'play') {
       const rest = round.ready4tap, b = $('tap').classList; if (b.contains('wait') !== !rest) b.toggle('wait', !rest);
-      tip(shoutT <= 0 && duel && round.store.length && !duel.shots && !duel.inc && !round.over ? 'Tekan ikon kanan untuk menyerang' : shoutT <= 0 && duel && round.over ? 'Nunggu ayunan terakhir lawan…' : round.left <= 0 || round.hold || shoutT > 0 ? '' : round.used < 3 ? 'Tekan sebelum incaranmu lewat di depan' : round.left === 1 ? 'Kredit terakhir!' : '');
+      tip(shoutT <= 0 && duel && round.store.length && !duel.shots && !duel.inc && !round.over ? 'Tekan ikon kanan untuk menyerang' : shoutT <= 0 && duel && round.over ? 'Nunggu ayunan terakhir ' + who('lawan') + '…' : round.left <= 0 || round.hold || shoutT > 0 ? '' : round.used < 3 ? 'Tekan sebelum incaranmu lewat di depan' : round.left === 1 ? 'Kredit terakhir!' : '');
     }
     view.draw(sim, round, screen === 'paused' ? 0 : dt, screen === 'paused' ? 0 : acc);
     A.tick(false);
@@ -2322,10 +2332,10 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       if (screen !== 'play' || e.repeat || (e.key !== ' ' && e.key !== 'Enter')) return;
       if (document.activeElement === $('pause') || document.activeElement === $('atk') || document.activeElement === $('def')) return; e.preventDefault(); tap();
     });
-    addEventListener('contextmenu', e => { if (e.target.tagName !== 'TEXTAREA') e.preventDefault(); });   // a long press must still paste and copy a code
+    addEventListener('contextmenu', e => { if (!/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) e.preventDefault(); });   // a long press must still paste and copy a code
     all('[data-go]').forEach(b => (b.onclick = () => go(b.dataset.go))); all('[data-back]').forEach(b => (b.onclick = () => { A.play('ui'); show(back); }));
     all('[data-set]').forEach(b => (b.onclick = () => { const k = b.dataset.set; S[k] = S[k] === false; save(); A.start(); A.set(S.sfx, S.music); setText(); A.play('ui'); }));
-    const pause = () => { if (round.duel) { if (screen === 'play' && duel && !document.hidden) { A.play('ui'); show('duelquit'); } return; } if (screen === 'play' && !round.over) { bank(); show('paused'); } }, resume = () => { A.start(); show('play'); last = performance.now(); };
+    const pause = () => { if (round.duel) { if (screen === 'play' && duel && !document.hidden) { A.play('ui'); $('duelquitwhat').textContent = who('Lawanmu') + ' langsung menang. Waktu tetap jalan.'; show('duelquit'); } return; } if (screen === 'play' && !round.over) { bank(); show('paused'); } }, resume = () => { A.start(); show('play'); last = performance.now(); };
     $('goldbtn').onclick = () => choose(() => (gold = !gold)); $('starno').onclick = () => { A.play('ui'); show('shop'); openShop(); }; $('staryes').onclick = takeStar;
     $('floor').addEventListener('pointerdown', roomTap); $('rmove').onclick = () => roomAct(() => F.nudge(S, sel)); $('rturn').onclick = () => roomAct(() => F.turn(S, sel)); $('rstore').onclick = () => { roomAct(() => { delete S.arcade.put[sel]; }); sel = null; roomNote(''); roomShow(); };
     $('moveask').onclick = openMove; $('moveback').onclick = () => { A.play('ui'); show('help'); }; $('codecopy').onclick = copyCode; $('codeuse').onclick = readCode; $('moveno').onclick = () => { incoming = null; A.play('ui'); show('move'); }; $('movego').onclick = takeCode;
@@ -2333,7 +2343,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     addEventListener('storage', e => { if (e.key !== KEY && e.key !== ERA) return; if (eraNow() > (S.era || 0)) stale = true; else if (S.era && e.key === KEY) { try { if (((JSON.parse(e.newValue) || {}).era || 0) < S.era) save(); } catch (x) { save(); } } }); // an old page still open wrote old data back: put ours back
     $('pause').onclick = pause; $('resume').onclick = resume; $('quit').onclick = leave; $('again').onclick = refill; $('home').onclick = leave;
     if (duels) {
-      $('duelgo').hidden = false; $('duelgo').onclick = () => { A.start(); openDuel(); }; $('duelmake').onclick = () => ask('make'); $('dueljoin').onclick = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); ask('join', $('duelcode').value); }; $('duelcode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('dueljoin').click(); } });
+      $('duelgo').hidden = false; $('duelgo').onclick = () => { A.start(); openDuel(); }; $('duelmake').onclick = () => ask('make'); $('dueljoin').onclick = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); ask('join', $('duelcode').value); }; $('duelname').addEventListener('change', keepName); $('duelname').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('duelname').blur(); } }); $('duelcode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('dueljoin').click(); } });
       $('duelback').onclick = () => { A.play('ui'); if (duel) { openDuel(); return; } show('title'); }; $('duelshare').onclick = shareLink; $('duelcopy').onclick = () => { A.play('ui'); copyLink(); };
       $('duelstay').onclick = () => { A.play('ui'); show('play'); }; $('duelleave').onclick = () => { bank(); homeDuel(); }; $('duelmore').onclick = more; $('atk').addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); e.stopPropagation(); atk(); }); $('atk').addEventListener('click', e => { if (e.detail === 0) atk(); }); $('def').addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); e.stopPropagation(); block(); }); $('def').addEventListener('click', e => { if (e.detail === 0) block(); });
       for (const [k, t] of [['t', 'Oyen menepuk meja lawan 3 kali berturut-turut.'], ['k', 'Ada di meja lawan selama 5 ayunan. Kalau masuk lubang, cakarnya macet 5 detik.'], ['n', 'Meja lawan berputar 2× lebih cepat selama 3 ayunan.'], ['m', 'Mahkota lawan pindah ke mejamu selama 7 detik, lalu balik.'], ['g', 'Semua yang ada di meja lawan jadi gulungan hitam yang sama selama 7 detik.']]) { const dt = el('dt'), dd = el('dd', '', ' ' + t); dt.append(iconCanvas(k, KIND(k).tint, 92)); dd.prepend(el('b', '', KIND(k).name)); $('duelkinds').append(dt, dd); } $('duelhome').onclick = () => homeDuel();

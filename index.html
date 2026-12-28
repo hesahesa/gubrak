@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-version="13839a081f48">
+<html lang="id" data-version="f2f6383fcdd4">
 <head>
 <meta charset="utf-8">
 <title>Gubrak! Menara tiket Oyen</title>
@@ -137,6 +137,9 @@
     <div class="body">
       <div id="duelmenu">
         <p class="big2">Dua HP, meja masing-masing, 2 menit. Tiket terbanyak menang.</p>
+        <label for="duelname">Namamu <small>(boleh kosong)</small></label>
+        <input id="duelname" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="10" enterkeyhint="done" aria-describedby="duelnamehint">
+        <p id="duelnamehint">Pakai nama panggilan saja. Siapa pun yang punya kode ruanganmu bisa melihatnya.</p>
         <button type="button" class="btn go" id="duelmake">Buat ruangan</button>
         <p class="or">atau masuk ke ruangan temanmu</p>
         <input id="duelcode" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="80" placeholder="Kode ruangan" aria-label="Kode ruangan">
@@ -161,14 +164,14 @@
 
   <section id="duelquit" class="sheet mid" hidden>
     <h2>Keluar dari duel?</h2>
-    <p>Lawanmu langsung menang. Waktu tetap jalan.</p>
+    <p id="duelquitwhat">Lawanmu langsung menang. Waktu tetap jalan.</p>
     <button type="button" class="btn go" id="duelstay">Lanjut duel</button>
     <button type="button" class="btn" id="duelleave">Ya, keluar</button>
   </section>
 
   <section id="duelend" class="sheet mid" hidden>
     <h2 id="duelhead"></h2>
-    <div id="duelscore"><p class="me"><span>Kamu</span><b id="duelmine">0</b></p><p><span>Lawan</span><b id="dueltheirs">0</b></p></div>
+    <div id="duelscore"><p class="me"><span id="duelme">Kamu</span><b id="duelmine">0</b></p><p><span id="duelthem">Lawan</span><b id="dueltheirs">0</b></p></div>
     <p id="duelwhy"></p>
     <p id="duelgot"></p>
     <button type="button" class="btn go" id="duelmore">Main lagi</button>
