@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-version="353ebb401f17">
+<html lang="id" data-version="29516f74de59">
 <head>
 <meta charset="utf-8">
 <title>Gubrak! Menara tiket Oyen</title>
@@ -27,7 +27,9 @@
   <div id="chips" class="game"></div>
   <div id="shout" class="game" role="status" aria-live="polite"></div>
   <p id="tip" class="game"></p>
-  <div id="pad" class="game"><button id="tap" type="button"><span>TAP</span></button><button id="def" type="button" class="side" aria-label="Tangkis"><canvas id="deficon" width="120" height="120" aria-hidden="true"></canvas></button><button id="atk" type="button" class="side" aria-label="Serang"><canvas id="atkicon" width="120" height="120" aria-hidden="true"></canvas><canvas id="atknext" width="60" height="60" aria-hidden="true" hidden></canvas></button></div>
+  <div id="pad" class="game"><button id="tap" type="button"><span>TAP</span></button><button id="def" type="button" class="side" aria-label="Tangkis"><canvas id="deficon" width="120" height="120" aria-hidden="true"></canvas></button><button id="atk" type="button" class="side" aria-label="Serang"><canvas id="atkicon" width="120" height="120" aria-hidden="true"></canvas><canvas id="atknext" width="60" height="60" aria-hidden="true" hidden></canvas></button>
+    <button id="jibe" type="button" aria-label="Ledekan" aria-expanded="false"><canvas id="jibeicon" width="120" height="120" aria-hidden="true"></canvas></button><div id="jibes" role="group" aria-label="Pilih ledekan" hidden></div></div>
+  <canvas id="foejibe" class="game" width="120" height="120" role="img" hidden></canvas>
 
   <section id="title" class="sheet low">
     <h1 class="sr">Gubrak!</h1>
@@ -173,6 +175,8 @@
       <h3>Cara dapat serangan</h3>
       <ul class="how2"><li>Menang 2 kali beruntun.</li><li>Jatuhkan 2 gulungan atau lebih dalam satu ayunan.</li><li>Jatuhkan drum petir. Hanya ada satu di meja, dan muncul lagi sekitar 30 detik setelah diambil.</li></ul>
       <p class="how3">Jenisnya acak, dan simpananmu maksimal 2. Tombol di kanan bawah melepas serangan yang ikonnya besar. Saat kamu diserang, perisai di kiri bawah menyala 1 detik. Menangkis memakai serangan yang paling dulu kamu dapat.</p>
+      <h3>Ledekan</h3>
+      <p class="how3">Tombol wajah Oyen di atas perisai mengirim Oyen yang tertawa, menguap, menangis, atau kaget ke layar lawan. Bisa sekali tiap 5 detik, dan tidak mengubah permainan.</p>
       <h3>Aturan duel</h3>
       <ul id="duelrules"><li>Duel butuh internet di kedua HP.</li><li>Mejanya selalu Meja biasa, dan upgrade serta bintang tidak dihitung.</li><li>Tidak ada kredit. Ayun sebanyak mungkin sampai waktu habis.</li><li>Tiap 3 ayunan, punyamu atau lawan, jackpot kalian berdua naik 100. Setelah dimenangkan, hanya punya pemenangnya yang balik ke 1.000.</li><li>Kaktus biasa masuk lubang: cakarmu macet 3 detik.</li><li>Tiket yang kamu dapat tetap masuk simpananmu.</li><li>Kalau koneksi putus lebih dari 15 detik, yang masih tersambung menang.</li></ul>
     </div>
