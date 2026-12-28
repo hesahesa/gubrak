@@ -1517,6 +1517,11 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
       const sx = 0.46, sy = 1.02, sz = 0.2; c.links.forEach((m, i) => { const u = i / 11, lift = Math.sin(u * Math.PI) * (0.16 + 0.3 * this.slam); m.position.set(sx + (px - sx) * u + Math.sin(u * Math.PI) * 0.12, sy + (py - sy) * u + lift, sz + (pz - 0.12 - sz) * u); m.scale.setScalar(0.14); });
     }
 
+    onCat(x, y) { // is this point of the screen on Oyen? The arm and its paw don't count, nor anything as low as the table's far rim
+      const c = this.cat; if (!c || !this.w || y > this.project(0, 0.35, -T.tableR).y) return false; const ray = this.ray = this.ray || new X.Raycaster();
+      ray.setFromCamera({ x: x / this.w * 2 - 1, y: 1 - y / this.h * 2 }, this.cam); return ray.intersectObjects([c.body, c.head], true).length > 0;
+    }
+
     /* ---------- size and projection ---------- */
     resize(w, h, ratio) {
       this.w = w; this.h = h; this.r.setPixelRatio(ratio); this.r.setSize(w, h, false);
@@ -1634,7 +1639,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     A.sbus = ctx.createGain(); A.sbus.gain.value = A.sfx ? 1 : 0; A.sbus.connect(A.out);
     A.mbus = ctx.createGain(); A.mbus.gain.value = A.music ? 0.26 : 0; A.mbus.connect(A.out);
     const n = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    A.noise = n; A.next = ctx.currentTime + 0.1; A.beat = 0;
+    now = null; A.noise = n; A.next = ctx.currentTime + 0.1; A.beat = 0;
   };
   A.set = function (sfx, music) {
     A.sfx = sfx; A.music = music; if (!A.ctx) return;
@@ -1682,6 +1687,44 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     grow(t) { tone('triangle', 520, 780, t, 0.12, 0.12); tone('triangle', 780, 1040, t + 0.09, 0.14, 0.1); },
     meow(t) { const c = A.ctx, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(520, t); o.frequency.linearRampToValueAtTime(760, t + 0.12); o.frequency.linearRampToValueAtTime(430, t + 0.42); f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(2100, t + 0.14); f.frequency.linearRampToValueAtTime(800, t + 0.42); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.32, t + 0.06); g.gain.linearRampToValueAtTime(0.0001, t + 0.45); o.connect(f); f.connect(g); g.connect(A.sbus); o.start(t); o.stop(t + 0.5); }
   };
+
+  /* ---------- Oyen's voice: a buzzing tone through two moving resonances, which is what a throat and a mouth do ----------
+     p: the tone over time, m: the two resonances over time (a closed mouth is low, an open one high), both as [share of len, Hz ...];
+     trill = [times a second, depth] chops it into a purr, wob = the same for its pitch, air = breath in it */
+  function voice(c, out, t, o) {
+    const g = c.createGain(), e = o.len, n = c.createGain(), line = (q, k, by) => { o[k].forEach((a, i) => q[i ? 'linearRampToValueAtTime' : 'setValueAtTime'](a[by] * (k === 'p' ? o.pitch : 1), t + a[0] * e)); }, at = o.rise || 0.12, v = o.vol * 0.38;
+    n.gain.setValueAtTime(0.0001, t); n.gain.linearRampToValueAtTime(v, t + at * e); n.gain.setValueAtTime(v, t + (o.hold || 0.6) * e); n.gain.linearRampToValueAtTime(0.0001, t + e); g.connect(n); n.connect(out);
+    const end = t + e + 0.03, lfo = (rate, depth, to) => { const l = c.createOscillator(), d = c.createGain(); l.frequency.value = rate; d.gain.value = depth; l.connect(d); d.connect(to); l.start(t); l.stop(end); };
+    const src = c.createGain(); src.gain.value = 1; for (const [type, k] of [['sawtooth', 1], ['triangle', 0.7]]) { const s = c.createOscillator(), q = c.createGain(); s.type = type; q.gain.value = k; line(s.frequency, 'p', 1); if (o.wob) lfo(o.wob[0], o.wob[1] * o.p[0][1], s.frequency); s.connect(q); q.connect(src); s.start(t); s.stop(end); }
+    if (o.air) { const s = c.createBufferSource(), q = c.createGain(); s.buffer = A.noise; s.loop = true; q.gain.value = o.air; s.connect(q); q.connect(src); s.start(t, Math.random() * 0.5); s.stop(end); }
+    let from = src; if (o.trill) { const q = c.createGain(); q.gain.value = 1 - o.trill[1] / 2; lfo(o.trill[0], o.trill[1] / 2, q.gain); src.connect(q); from = q; }
+    [[1, 3.2, 1], [2, 4.5, 0.75]].forEach(([by, Q, k]) => { const f = c.createBiquadFilter(), q = c.createGain(); f.type = 'bandpass'; f.Q.value = Q; q.gain.value = k; line(f.frequency, 'm', by); from.connect(f); f.connect(q); q.connect(g); });
+  }
+  const MEW = [ // what Oyen says to a finger
+    { len: 0.42, vol: 0.5, p: [[0, 560], [0.3, 820], [1, 520]], m: [[0, 700, 1900], [0.35, 1500, 2900], [1, 800, 1700]] },
+    { len: 0.26, vol: 0.5, p: [[0, 860], [0.4, 1060], [1, 900]], m: [[0, 1000, 2600], [0.5, 1500, 3200], [1, 1200, 2700]] },
+    { len: 0.5, vol: 0.5, p: [[0, 430], [0.5, 520], [1, 860]], m: [[0, 600, 1500], [0.6, 1100, 2300], [1, 1500, 3000]] },
+    { len: 0.72, vol: 0.45, p: [[0, 520], [0.25, 760], [0.7, 700], [1, 420]], m: [[0, 700, 1700], [0.3, 1600, 2900], [0.75, 1300, 2500], [1, 600, 1400]], wob: [7, 0.04] },
+    { len: 0.24, vol: 0.55, p: [[0, 470], [0.3, 540], [1, 380]], m: [[0, 900, 2000], [0.4, 1250, 2300], [1, 900, 1800]] }
+  ];
+  let lastMew = -1;
+  const V = { // name -> [who may cut whom short, the pieces: [start, sound]]
+    girang: [4, () => [[0, { len: 0.27, vol: 0.55, p: [[0, 640], [0.5, 1000], [1, 900]], m: [[0, 900, 2200], [0.5, 1700, 3300], [1, 1300, 2800]] }], [0.31, { len: 0.62, vol: 0.6, p: [[0, 720], [0.35, 1240], [0.7, 1120], [1, 760]], m: [[0, 900, 2200], [0.35, 1800, 3500], [0.75, 1600, 3100], [1, 900, 2000]], wob: [9, 0.05] }]]],
+    jerit: [4, () => [[0, { len: 0.36, vol: 0.46, rise: 0.05, hold: 0.45, p: [[0, 800], [0.15, 1650], [0.5, 1420], [1, 880]], m: [[0, 1400, 3000], [0.2, 2000, 3800], [1, 1300, 2800]], air: 0.5, wob: [31, 0.09] }]]],
+    geram: [3, () => [[0, { len: 0.5, vol: 1.6, rise: 0.25, p: [[0, 150], [0.5, 205], [1, 160]], m: [[0, 700, 1500], [0.5, 1050, 2000], [1, 760, 1600]], trill: [33, 0.85], air: 0.35 }]]],
+    mrrp: [2, () => [[0, { len: 0.34, vol: 0.9, p: [[0, 440], [0.5, 510], [1, 800]], m: [[0, 700, 1500], [0.6, 900, 1900], [1, 1250, 2500]], trill: [27, 0.95] }], [0.42, { len: 0.34, vol: 0.55, p: [[0, 560], [1, 380]], m: [[0, 800, 1700], [1, 600, 1300]] }]]],
+    meong: [1, () => { let i; do i = Math.floor(Math.random() * MEW.length); while (i === lastMew); lastMew = i; return [[0, MEW[i]]]; }]
+  };
+  let now = null;     // the sound Oyen is making: { rank, until, out }
+  A.cats = Object.keys(V); A.voice = (c, out, name, t, pitch, pace) => { let end = t; for (const [d, o] of V[name][1]()) { const len = o.len * pace; voice(c, out, t + d * pace, Object.assign({}, o, { len, pitch })); end = Math.max(end, t + d * pace + len); } return end; };
+  A.cat = (name, wait) => { // one mouth: the more important sound wins, and an equal one replaces what is being said
+    if (!ready()) return false; try {
+      const c = A.ctx, t = c.currentTime + (wait || 0) + 0.004, rank = V[name][0]; if (now && now.until > c.currentTime && (now.rank > rank || (now.rank === rank && now.name === name && c.currentTime - now.at < 0.16))) return false;
+      if (now && now.until > c.currentTime) { const g = now.out.gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(0, c.currentTime, 0.012); }
+      const out = c.createGain(); out.gain.value = 1; out.connect(A.sbus); now = { name, rank, out, at: c.currentTime, until: 0 }; now.until = A.voice(c, out, name, t, 0.94 + Math.random() * 0.13, 0.93 + Math.random() * 0.14); return true;
+    } catch (e) { return false; }
+  };
+
   A.names = Object.keys(S);
   A.play = (name, a) => { if (ready()) { try { S[name](A.ctx.currentTime + 0.002, a); } catch (e) { /* a lost sound never stops the game */ } } };
   A.force = (name, t, a) => S[name](t, a);
@@ -2041,6 +2084,11 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     A.play('swing'); buzz(12); $('tap').classList.add('down'); if (round.duel && duel) duel.swung(round.used, round.jack); hud();
   }
 
+  function pet(e) { // a finger on Oyen: an answer, and no swing. Only where Oyen really is on the screen, above the table
+    const r = $('stage').getBoundingClientRect(); if (!view || !view.onCat(e.clientX - r.left, e.clientY - r.top)) return false;
+    A.start(); A.cat('meong'); buzz(15); if (view.mood === 'biasa' || view.mood === 'senang') view.setMood('senang', Math.max(0.7, view.mood === 'senang' ? view.moodT : 0)); return true;
+  }
+
   const secs = v => Math.abs(v).toFixed(2).replace('.', ',') + ' detik';
   function hear(e, d) {
     if (e === 'sim:knock') { if (live) A.play('knock', d.speed * 1.6); return; }
@@ -2049,23 +2097,24 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     if (e === 'sim:ready') { $('tap').classList.remove('down'); if (live) hud(); }
     if (e === 'jack') { if (!round || !round.duel) { S.jack[S.level] = d; save(); } else if (duel) duel.swung(round.used, d); if (d > view.jack) view.setJack(d); return; }   // after a win the new number appears with the new roll
     if (e === 'crown') { if (round) view.setJack(round.jack); if (!d.from && live && d.to.frozen && !(round && round.blind)) { const q = d.to.body.position; view.sparks(q.x, 0.5, q.z, 22, 2.6); A.play('grow'); } if (d.from && live) { A.play('hop'); buzz([20, 40, 20]); shout('Jackpot pindah!', '', 'cool slim', 1500, 5); } return; }
-    if (e === 'prank') { if (d === 'slap' && live) { A.play('meow'); shout('Oyen iseng!', '', 'cool slim', 1300, 5); } return; }
-    if (e === 'slap') { if (live) A.play('slap'); buzz([90, 30, 40]); view.shake(d.x, d.z); view.sparks(d.x, d.y + 0.1, d.z, 60, 4.6); view.setMood('senang', 1.2); return; }
+    if (e === 'prank') { if (d === 'slap' && live) { A.cat('geram'); shout('Oyen iseng!', '', 'cool slim', 1300, 5); } return; }
+    if (e === 'slap') { if (live) { A.play('slap'); if (!(round.prank && round.prank.foe) || round.slaps === G.DUEL.slaps - 1) A.play('meow'); } buzz([90, 30, 40]); view.shake(d.x, d.z); view.sparks(d.x, d.y + 0.1, d.z, 60, 4.6); view.setMood('senang', 1.2); return; }
     if (e === 'calm') { if (live) { bank(); hud(); } return; }
     if (e === 'reload' && live) A.play('reload');
     if (e === 'warn') { hud(); A.play('ui'); buzz([30, 60, 30]); shout(CHANGE[d] + '!', d === 'balik' ? 'Meja berputar ke arah sebaliknya' : d === 'cepat' ? 'Meja dan lengan makin cepat' : 'Meja jadi lebih santai', 'cool', 2000, 5); }
     if (e === 'steady' && live) hud();
-    if (e === 'ouch') { A.play('ouch'); buzz([40, 40, 60]); view.setMood('aduh', 1.5); shout(d.gold ? 'Aduh, kaktus emas!' : 'Aduh, kaktus!', round.duel ? 'Cakarmu macet ' + (d.gold ? G.DUEL.jam : G.DUEL.stuck) + ' detik' : 'Hilang 1 kredit', 'sad', 1600, 4); hud(); }
+    if (e === 'ouch') { A.cat('jerit') || A.play('ouch'); buzz([40, 40, 60]); view.setMood('aduh', 1.5); shout(d.gold ? 'Aduh, kaktus emas!' : 'Aduh, kaktus!', round.duel ? 'Cakarmu macet ' + (d.gold ? G.DUEL.jam : G.DUEL.stuck) + ' detik' : 'Hilang 1 kredit', 'sad', 1600, 4); hud(); }
     if (e === 'fuse') view.sparks(d.body.position.x, 0, 2.5, 14, 2);
     if (e === 'boom') { A.play('boom'); buzz([60, 30, 90]); view.sparks(d.x, d.y + 0.2, d.z, 60, 6); shout('Duar!', '', 'gold', 900, 3); }
     if (e === 'gain') {
       const p = d.piece.body.position; if (!gain) gain = { n: 0, x: 0, y: 0, z: 0, c: 0, t: 0.2 }; gain.n += d.amount; gain.x += p.x; gain.y += p.y; gain.z += p.z; gain.c++;
       A.play(d.piece.value >= 300 ? 'win' : 'coin'); buzz(20); view.beacon = d.piece.value >= 300 ? 2.6 : 1.3; view.setMood('senang', 1.4); view.tickets(p.x, -0.3, Math.max(p.z, 2.3), d.piece.value >= 300 ? 14 : 5, 3.6); hud();
+      if (d.piece.value >= 500 && !d.piece.crown && !d.piece.loot) A.cat('girang', 0.4);
       if (d.free && !d.piece.crown && !d.piece.loot) shout('Kiriman Oyen!', '+' + fmt(d.amount) + ' tiket', 'gold', 1600, 5);
       else if (d.piece.value >= 300 && !d.piece.crown && !d.piece.loot) { view.party = 1.6; shout(fmt(d.piece.value) + '!', d.amount > d.piece.value ? 'Jadi ' + fmt(d.amount) + ' tiket' : 'Kena yang gede', 'gold', 1500, 3); }
     }
     if (e === 'jackpot') {
-      const p = d.piece.body.position; A.play('jackpot'); buzz([80, 40, 80, 40, 200]); view.party = 4.5; view.beacon = 5; view.tickets(p.x, 0.2, 2.6, 70, 6.5); view.rain(110); view.setMood('senang', 4);
+      const p = d.piece.body.position; A.play('jackpot'); A.cat('girang', 1.5); buzz([80, 40, 80, 40, 200]); view.party = 4.5; view.beacon = 5; view.tickets(p.x, 0.2, 2.6, 70, 6.5); view.rain(110); view.setMood('senang', 4);
       if (!calm && !round.duel) slowT = 0.7; shout(d.loot ? 'Jackpot curian!' : 'Jackpot!', '+' + fmt(d.amount) + ' tiket', 'gold', 2800, 5);
     }
     if (e === 'power') { A.play('power'); view.sparks(d.piece.body.position.x, 0, 2.5, 26, 4); if (d.kind !== 'petasan') shout(G.POWERS[d.kind].name, G.POWERS[d.kind].turns ? 'untuk ' + G.POWERS[d.kind].turns + ' ayunan' : '', 'cool', 1500, 3); hud(); }
@@ -2079,7 +2128,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     if (e === 'settled') {
       bank(); hud(); const cut = d.broke ? 'beruntun putus' : '';
       if (d.rolls >= 2) shout('Gubrak!', d.rolls + ' gulungan, ' + fmt(d.won) + ' tiket', '', 1400, 2);
-      else if (!d.won && d.near && !round.blind) { A.play('miss'); view.setMood('kaget', 1); shout((d.near.crown ? 'Jackpot' : fmt(d.near.value)) + ' lolos!', (Math.abs(d.near.dt) < 0.06 ? 'Tipis banget, terhalang' : (d.near.dt > 0 ? 'Kecepetan ' : 'Telat ') + secs(d.near.dt)) + (cut && ', ' + cut), 'sad', 1700, 1); }
+      else if (!d.won && d.near && !round.blind) { A.play('miss'); if (Math.abs(d.near.dt) < 0.3) A.cat('mrrp', 0.3); view.setMood('kaget', 1); shout((d.near.crown ? 'Jackpot' : fmt(d.near.value)) + ' lolos!', (Math.abs(d.near.dt) < 0.06 ? 'Tipis banget, terhalang' : (d.near.dt > 0 ? 'Kecepetan ' : 'Telat ') + secs(d.near.dt)) + (cut && ', ' + cut), 'sad', 1700, 1); }
       else if (!d.won) { A.play('miss'); shout(d.touched ? 'Belum jatuh' : 'Kosong!', cut && 'Beruntun putus', 'sad', 1000, 1); }
     }
     if (e === 'end') finish(d);
@@ -2162,7 +2211,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     if (duel && duel.foe) foeName = duel.foeName;
     if (e === 'swings') { round.foeSwings = x; round.pot(); return; }
     if (e === 'warn') { A.play('hop'); buzz([60, 40, 60]); shout('Awas, ' + KIND(x).name.replace(/^./, c => c.toLowerCase()) + '!', round.store.length ? 'Tekan perisai!' : 'Simpananmu kosong', 'sad', 1000, 8); attack(); return; }
-    if (e === 'hit') { round.struck(x); duel.swung(round.used, round.jack); A.play(x === 't' ? 'meow' : 'ouch'); buzz([40, 30, 80]); view.setMood(x === 'g' ? 'kaget' : 'senang', 1); shout(KIND(x).name + '!', { t: 'Tiga kali berturut-turut', k: 'Jangan sampai masuk lubang, 5 ayunan', n: 'Meja 2× lebih cepat selama 3 ayunan', m: 'Mahkotamu balik dalam 7 detik', g: 'Semuanya hitam selama 7 detik' }[x] || '', 'sad', 1500, 8); attack(); hud(); return; }
+    if (e === 'hit') { round.struck(x); duel.swung(round.used, round.jack); x === 't' ? A.cat('geram') : A.play('ouch'); buzz([40, 30, 80]); view.setMood(x === 'g' ? 'kaget' : 'senang', 1); shout(KIND(x).name + '!', { t: 'Tiga kali berturut-turut', k: 'Jangan sampai masuk lubang, 5 ayunan', n: 'Meja 2× lebih cepat selama 3 ayunan', m: 'Mahkotamu balik dalam 7 detik', g: 'Semuanya hitam selama 7 detik' }[x] || '', 'sad', 1500, 8); attack(); hud(); return; }
     if (e === 'blocked') { A.play('power'); buzz(40); shout('Ditangkis!', '', 'gold', 1000, 8); attack(); return; }
     if (e === 'whistle') { attack(); return; }
     if (e === 'landed') { const got = !x.blocked && x.kind === 'm' && round.loot(x.pot); A.play(x.blocked ? 'miss' : 'win'); shout(x.blocked ? 'Ditangkis ' + who('lawan') : got ? 'Mahkota ' + who('lawan') + ' di mejamu!' : 'Kena!', x.blocked ? '' : got ? 'Isinya ' + fmt(x.pot) + ', balik dalam 7 detik' : KIND(x.kind).name + ' mendarat di meja ' + who('lawan'), x.blocked ? 'sad' : 'cool slim', got ? 1700 : 1200, 6); attack(); hud(); return; }
@@ -2405,7 +2454,7 @@ if (p.flat) { const w = this.wall(o.x, o.z, p.rad); if (w.d > 0) this.touch(np, 
     show('title');
     if (data && data.round && data.round.left > 0 && (data.round.era || 0) === (S.era || 0)) play(data.round);
 
-    const press = e => { if (e.button) return; e.preventDefault(); tap(); };
+    const press = e => { if (e.button) return; e.preventDefault(); if (e.currentTarget === $('tapzone') && pet(e)) return; tap(); };
     $('tapzone').addEventListener('pointerdown', press); $('tap').addEventListener('pointerdown', press);
     for (const id of ['tapzone', 'tap']) $(id).addEventListener('click', e => { if (e.detail === 0) tap(); }); // keyboards and screen readers
     addEventListener('keydown', e => {
