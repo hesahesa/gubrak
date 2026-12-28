@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-version="f2f6383fcdd4">
+<html lang="id" data-version="d02d40ac482f">
 <head>
 <meta charset="utf-8">
 <title>Gubrak! Menara tiket Oyen</title>
@@ -135,15 +135,24 @@
   <section id="duel" class="sheet full" hidden>
     <header><h2>Duel berdua</h2><button type="button" class="btn thin" id="duelback">Tutup</button></header>
     <div class="body">
-      <div id="duelmenu">
-        <p class="big2">Dua HP, meja masing-masing, 2 menit. Tiket terbanyak menang.</p>
+      <p id="invhead" hidden></p>
+      <p class="big2" id="duelsay" role="status">Dua HP, meja masing-masing, 2 menit. Tiket terbanyak menang.</p>
+      <p id="invcode" hidden>Kode ruangan <b id="invshow"></b></p>
+      <div id="duelwho">
         <label for="duelname">Namamu <small>(boleh kosong)</small></label>
         <input id="duelname" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="10" enterkeyhint="done" aria-describedby="duelnamehint">
-        <p id="duelnamehint">Pakai nama panggilan saja. Siapa pun yang punya kode ruanganmu bisa melihatnya.</p>
+        <p id="duelnamehint">Pakai nama panggilan saja. Siapa pun yang punya kode ruangannya bisa melihatnya.</p>
+      </div>
+      <div id="duelmenu">
         <button type="button" class="btn go" id="duelmake">Buat ruangan</button>
         <p class="or">atau masuk ke ruangan temanmu</p>
         <input id="duelcode" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="80" placeholder="Kode ruangan" aria-label="Kode ruangan">
         <button type="button" class="btn go cool" id="dueljoin">Masuk</button>
+      </div>
+      <div id="duelinvite" hidden>
+        <button type="button" class="btn go" id="invjoin">Masuk duel</button>
+        <button type="button" class="btn go" id="invmake" hidden>Buat ruangan</button>
+        <button type="button" class="link" id="invown">Bukan ini? Buat ruangan sendiri</button>
       </div>
       <div id="duelroom" hidden>
         <p>Kode ruanganmu</p>
